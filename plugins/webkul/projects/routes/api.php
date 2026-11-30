@@ -50,7 +50,7 @@ $progressRoutes = function (): void {
     $finance = NativeFinanceController::class;
     Route::get('finance/configuration', [$finance, 'configuration']);
     Route::post('finance/configuration', [$finance, 'saveConfiguration']);
-    Route::prefix('finance/{kind}')->whereIn('kind', ['purchase-orders', 'invoices', 'bills', 'payments', 'items'])->group(function () use ($finance): void {
+    Route::prefix('finance/{kind}')->whereIn('kind', ['quotations', 'purchase-orders', 'invoices', 'bills', 'payments', 'items'])->group(function () use ($finance): void {
         Route::get('form', [$finance, 'form']);
         Route::post('/', [$finance, 'store']);
         Route::get('{record}', [$finance, 'show'])->whereNumber('record');
