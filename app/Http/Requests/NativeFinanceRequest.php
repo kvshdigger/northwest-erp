@@ -46,7 +46,7 @@ class NativeFinanceRequest extends FormRequest
         } else {
             $fields = 'company_id,partner_id,currency_id,date,reference';
             $rules += ['values.partner_id' => ['required', 'integer', 'min:1'], 'values.currency_id' => ['required', 'integer', 'min:1'], 'values.date' => ['required', 'date_format:Y-m-d'], 'values.reference' => ['nullable', 'string', 'max:255']];
-            if ($kind !== 'purchase-orders') {
+            if (! in_array($kind, ['purchase-orders', 'quotations'], true)) {
                 $fields .= ',journal_id';
                 $rules['values.journal_id'] = ['required', 'integer', 'min:1'];
             }
@@ -60,8 +60,9 @@ class NativeFinanceRequest extends FormRequest
                     $rules['values.work_order_version_id'] = ['required_with:values.work_order_id', 'nullable', 'integer', 'min:1'];
                     $rules['values.work_order_id'] = ['nullable', 'integer', 'min:1'];
                 }
+                $rules['values.lines.*.quotation_line_id'] = [in_array($kind, ['purchase-orders', 'invoices'], true) ? 'nullable' : 'prohibited', 'integer', 'min:1'];
                 $rules['values.lines.*.work_order_line_key'] = [$kind === 'purchase-orders' ? 'nullable' : 'prohibited', 'uuid'];
-                $rules += ['values.due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:values.date'], 'values.terms' => ['nullable', 'string', 'max:8000'], 'values.lines' => ['required', 'array', 'min:1', 'max:100'], 'values.lines.*' => ['required', 'array:item_id,description,quantity,unit_price,discount,account_id,tax_ids,work_order_line_key,expected_arrival'], 'values.lines.*.expected_arrival' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:values.date'], 'values.lines.*.item_id' => ['required', 'integer', 'min:1'], 'values.lines.*.description' => ['required', 'string', 'max:2000'], 'values.lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,2'], 'values.lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999', 'decimal:0,2'], 'values.lines.*.discount' => ['nullable', 'numeric', 'between:0,100', 'decimal:0,2'], 'values.lines.*.tax_ids' => ['nullable', 'array', 'max:10'], 'values.lines.*.tax_ids.*' => ['integer', 'distinct', 'min:1'], 'values.lines.*.account_id' => [$kind === 'purchase-orders' ? 'nullable' : 'required', 'integer', 'min:1']];
+                $rules += ['values.due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:values.date'], 'values.terms' => ['nullable', 'string', 'max:8000'], 'values.lines' => ['required', 'array', 'min:1', 'max:100'], 'values.lines.*' => ['required', 'array:item_id,description,quantity,unit_price,discount,account_id,tax_ids,work_order_line_key,expected_arrival,quotation_line_id'], 'values.lines.*.expected_arrival' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:values.date'], 'values.lines.*.item_id' => ['required', 'integer', 'min:1'], 'values.lines.*.description' => ['required', 'string', 'max:2000'], 'values.lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,2'], 'values.lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999', 'decimal:0,2'], 'values.lines.*.discount' => ['nullable', 'numeric', 'between:0,100', 'decimal:0,2'], 'values.lines.*.tax_ids' => ['nullable', 'array', 'max:10'], 'values.lines.*.tax_ids.*' => ['integer', 'distinct', 'min:1'], 'values.lines.*.account_id' => [in_array($kind, ['purchase-orders', 'quotations'], true) ? 'nullable' : 'required', 'integer', 'min:1']];
             }
         }
         $rules['values'] = ['required', 'array:'.$fields];

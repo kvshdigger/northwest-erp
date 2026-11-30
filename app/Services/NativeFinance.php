@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\BusinessEvent;
+use App\Models\QuotationDocumentLine;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderAllocation;
 use BackedEnum;
@@ -25,18 +26,21 @@ use Webkul\Product\Models\Product;
 use Webkul\Purchase\Facades\PurchaseOrder as Purchasing;
 use Webkul\Purchase\Models\Order;
 use Webkul\Purchase\Models\PurchaseOrder;
+use Webkul\Sale\Facades\SaleOrder as Sales;
+use Webkul\Sale\Models\OrderLine;
+use Webkul\Sale\Models\Quotation;
 use Webkul\Security\Models\User;
 use Webkul\Support\Models\Currency;
 use Webkul\Support\Models\UOM;
 
 class NativeFinance
 {
-    public const TITLES = ['purchase-orders' => 'Purchase order', 'invoices' => 'Customer invoice', 'bills' => 'Vendor bill', 'payments' => 'Customer payment', 'items' => 'Item'];
+    public const TITLES = ['quotations' => 'Quotation', 'purchase-orders' => 'Purchase order', 'invoices' => 'Customer invoice', 'bills' => 'Vendor bill', 'payments' => 'Customer payment', 'items' => 'Item'];
 
     public function model(string $kind): string
     {
         return match ($kind) {
-            'purchase-orders' => PurchaseOrder::class, 'invoices' => Invoice::class, 'bills' => Bill::class, 'payments' => Payment::class, 'items' => Product::class, default => abort(404)
+            'quotations' => Quotation::class, 'purchase-orders' => PurchaseOrder::class, 'invoices' => Invoice::class, 'bills' => Bill::class, 'payments' => Payment::class, 'items' => Product::class, default => abort(404)
         };
     }
 
@@ -73,7 +77,7 @@ class NativeFinance
         $journals = Journal::query()->where('company_id', $companyId)->whereIn('type', $kind === 'payments' ? ['bank', 'cash'] : [$kind === 'bills' ? 'purchase' : 'sale']);
         $lookups = ['companies' => $user->allowedCompanies()->whereKey(app(NativeHr::class)->companyIds($user))->get(['companies.id', 'companies.name'])->toArray(),
             'partners'          => $kind === 'items' ? [] : $options($shared(Partner::class)),
-            'currencies'        => $options(Currency::query()), 'items' => $options($shared(Product::class)->where($kind === 'purchase-orders' || $kind === 'bills' ? 'enable_purchase' : 'enable_sales', true), ['price', 'cost', 'uom_id']),
+            'currencies'        => $options(Currency::query()->when($kind === 'quotations', fn ($q) => $q->whereKey($company->currency_id))), 'items' => $options($shared(Product::class)->where($kind === 'purchase-orders' || $kind === 'bills' ? 'enable_purchase' : 'enable_sales', true), ['price', 'cost', 'uom_id']),
             'taxes'             => $options(Tax::query()->where('company_id', $companyId)->where('is_active', true)->where('type_tax_use', in_array($kind, ['purchase-orders', 'bills'], true) ? 'purchase' : 'sale'), ['amount']),
             'journals'          => $options($journals), 'accounts' => $options(Account::query()->whereHas('companies', fn ($q) => $q->whereKey($companyId))->where('deprecated', false)->whereIn('account_type', $kind === 'bills' ? Account::expenseTypes() : Account::incomeTypes())),
             'methods'           => PaymentMethodLine::query()->whereHas('journal', fn ($q) => $q->where('company_id', $companyId)->whereIn('type', ['bank', 'cash']))->whereHas('paymentMethod', fn ($q) => $q->where('payment_type', 'inbound'))->get(['id', 'name', 'journal_id'])->toArray(),
@@ -95,7 +99,7 @@ class NativeFinance
         $page = $query->with($kind === 'items' ? ['company'] : ['company', 'partner', 'currency'])->orderByDesc('id')->simplePaginate(20, ['*'], 'page', $filters['page'] ?? 1);
         $rows = $page->getCollection()->filter(fn ($row) => $user->can('view', $row))->map(function ($row) use ($kind): array {
             $po = $kind === 'purchase-orders';
-            $cells = $kind === 'items' ? [$row->name, $row->reference, $row->type?->value, $row->company?->name, (string) $row->getRawOriginal('price')] : [$row->name, $row->partner?->name, $row->company?->name, substr((string) $row->getRawOriginal($po ? 'ordered_at' : ($kind === 'payments' ? 'date' : 'invoice_date')), 0, 10), $this->state($row), (string) $row->getRawOriginal($po ? 'total_amount' : ($kind === 'payments' ? 'amount' : 'amount_total')).' '.$row->currency?->name];
+            $cells = $kind === 'items' ? [$row->name, $row->reference, $row->type?->value, $row->company?->name, (string) $row->getRawOriginal('price')] : [$row->name, $row->partner?->name, $row->company?->name, substr((string) $row->getRawOriginal($po ? 'ordered_at' : ($kind === 'quotations' ? 'date_order' : ($kind === 'payments' ? 'date' : 'invoice_date'))), 0, 10), $this->state($row), (string) $row->getRawOriginal($po ? 'total_amount' : ($kind === 'payments' ? 'amount' : 'amount_total')).' '.$row->currency?->name];
 
             return ['id' => $row->id, 'native' => true, 'url' => null, 'cells' => array_map(fn ($value) => filled($value) ? (string) $value : '—', $cells)];
         })->values();
@@ -114,12 +118,12 @@ class NativeFinance
             && (! Schema::hasTable('purchases_order_operations') || ! $record->getConnection()->table('purchases_order_operations')->where('purchase_order_id', $record->id)->exists()) && ! $record->bills()->exists() && ! $record->accountMoves()->exists()
             && ! $record->lines->contains(fn ($line) => (float) $line->qty_received > 0 || (float) $line->qty_invoiced > 0);
 
-        return $record->company_id && $user->can('update', $record) && ($kind === 'items' || in_array($this->state($record), ['draft', 'sent'], true) || $confirmedEditable);
+        return ! ($kind === 'quotations' && (QuotationDocumentLine::where('quotation_id', $record->id)->exists() || $record->accountMoves()->exists())) && $record->company_id && $user->can('update', $record) && ($kind === 'items' || in_array($this->state($record), ['draft', 'sent'], true) || $confirmedEditable);
     }
 
     public function canConfirm(User $user, string $kind, Model $row): bool
     {
-        return $kind !== 'items' && ($this->editable($user, $kind, $row) || ($kind === 'purchase-orders' && $this->state($row) === 'to_approve' && $user->can('update', $row) && Purchasing::canUserApprove($user)));
+        return ! in_array($kind, ['items', 'quotations'], true) && ($this->editable($user, $kind, $row) || ($kind === 'purchase-orders' && $this->state($row) === 'to_approve' && $user->can('update', $row) && Purchasing::canUserApprove($user)));
     }
 
     public function canCancel(User $user, string $kind, Model $row): bool
@@ -130,6 +134,7 @@ class NativeFinance
     public function detail(User $user, string $kind, Model $row): array
     {
         $po = $kind === 'purchase-orders';
+        $quote = $kind === 'quotations';
         $values = ['company_id' => $row->company_id];
         if ($kind === 'items') {
             $values += $row->only(['name', 'reference', 'description', 'price', 'cost', 'category_id', 'uom_id', 'uom_po_id', 'enable_sales', 'enable_purchase']);
@@ -140,27 +145,28 @@ class NativeFinance
             $values['reference'] = $row->memo;
         } else {
             $values += $row->only(['partner_id', 'currency_id', 'journal_id']);
-            $values['date'] = substr((string) $row->getRawOriginal($po ? 'ordered_at' : 'invoice_date'), 0, 10);
-            $values['due_date'] = substr((string) $row->getRawOriginal($po ? 'planned_at' : 'invoice_date_due'), 0, 10);
-            $values['reference'] = $row->{$po ? 'partner_reference' : 'reference'};
-            $values['terms'] = $row->{$po ? 'description' : 'narration'};
-            $lines = $po ? $row->lines : $row->invoiceLines;
+            $values['date'] = substr((string) $row->getRawOriginal($po ? 'ordered_at' : ($quote ? 'date_order' : 'invoice_date')), 0, 10);
+            $values['due_date'] = substr((string) $row->getRawOriginal($po ? 'planned_at' : ($quote ? 'validity_date' : 'invoice_date_due')), 0, 10);
+            $values['reference'] = $row->{$po ? 'partner_reference' : ($quote ? 'client_order_ref' : 'reference')};
+            $values['terms'] = $row->{$po ? 'description' : ($quote ? 'note' : 'narration')};
+            $lines = $po || $quote ? $row->lines : $row->invoiceLines;
+            $sources = QuotationDocumentLine::where('kind', $kind)->where('document_id', $row->id)->get()->keyBy('document_line_id');
             $allocations = $po ? WorkOrderAllocation::query()->with('version')->where('order_id', $row->id)->get()->keyBy('order_line_id') : collect();
             if ($po) {
                 $values['work_order_id'] = $row->work_order_id;
                 $values['work_order_version_id'] = $allocations->first()?->version_id;
             }
-            $values['lines'] = $lines->map(fn ($line) => [...($po ? ['expected_arrival' => substr((string) $line->getRawOriginal('planned_at'), 0, 10), 'work_order_line_key' => $allocations->get($line->id)?->source_key, 'work_order_route' => app(WorkOrderPurchasing::class)->sourceLabel($allocations->get($line->id))] : []), 'item_id' => $line->product_id, 'description' => $line->name, 'quantity' => (string) $line->{$po ? 'product_qty' : 'quantity'}, 'unit_price' => (string) $line->{$po ? 'price_unit' : 'price_unit'}, 'discount' => (string) ($line->discount ?? 0), 'account_id' => $line->account_id, 'tax_ids' => $line->taxes->pluck('id')->all()])->all();
+            $values['lines'] = $lines->map(fn ($line) => [...($po ? ['expected_arrival' => substr((string) $line->getRawOriginal('planned_at'), 0, 10), 'work_order_line_key' => $allocations->get($line->id)?->source_key, 'work_order_route' => app(WorkOrderPurchasing::class)->sourceLabel($allocations->get($line->id))] : []), 'quotation_line_id' => $quote ? $line->id : $sources->get($line->id)?->quotation_line_id, 'source_quotation' => $sources->get($line->id)?->snapshot['reference'] ?? null, 'item_id' => $line->product_id, 'description' => $line->name, 'quantity' => (string) $line->{$po ? 'product_qty' : ($quote ? 'product_uom_qty' : 'quantity')}, 'unit_price' => (string) $line->{$po ? 'price_unit' : 'price_unit'}, 'discount' => (string) ($line->discount ?? 0), 'account_id' => $line->account_id, 'tax_ids' => $line->taxes->pluck('id')->all()])->all();
         }
 
-        return ['id' => $row->id, 'kind' => $kind, 'title' => self::TITLES[$kind], 'name' => $row->name, 'state' => $kind === 'items' ? 'Active' : $this->state($row), 'values' => $values, 'work_order' => $po && $row->work_order_id ? ['reference' => WorkOrder::findOrFail($row->work_order_id)->reference, 'versions' => $allocations->pluck('version.number')->unique()->values()->all()] : null, 'revision' => $this->revision($row), 'can_edit' => $this->editable($user, $kind, $row), 'can_confirm' => $this->canConfirm($user, $kind, $row), 'total' => (string) ($row->{$po ? 'total_amount' : ($kind === 'payments' ? 'amount' : 'amount_total')} ?? ''), 'currency' => $row->currency?->name, 'can_cancel' => $this->canCancel($user, $kind, $row), 'can_print' => $kind !== 'items' && $kind !== 'payments'];
+        return ['id' => $row->id, 'kind' => $kind, 'title' => self::TITLES[$kind], 'name' => $row->name, 'state' => $kind === 'items' ? 'Active' : $this->state($row), 'values' => $values, 'work_order' => $po && $row->work_order_id ? ['reference' => WorkOrder::findOrFail($row->work_order_id)->reference, 'versions' => $allocations->pluck('version.number')->unique()->values()->all()] : null, 'revision' => $this->revision($row), 'can_edit' => $this->editable($user, $kind, $row), 'can_confirm' => $this->canConfirm($user, $kind, $row), 'total' => (string) ($row->{$po ? 'total_amount' : ($kind === 'payments' ? 'amount' : 'amount_total')} ?? ''), 'currency' => $row->currency?->name, 'can_cancel' => $this->canCancel($user, $kind, $row), 'can_print' => ! in_array($kind, ['items', 'payments'], true), 'can_convert' => $quote && in_array($this->state($row), ['draft', 'sent', 'sale'], true), 'linked_documents' => $quote ? $this->quotationDocuments($user, $row->id) : []];
     }
 
     public function revision(Model $row): string
     {
         $lines = method_exists($row, 'lines') ? $row->lines()->with('taxes')->get()->toArray() : [];
 
-        return hash('sha256', json_encode([$row->getRawOriginal(), $lines, $row instanceof Order ? WorkOrderAllocation::where('order_id', $row->id)->get()->toArray() : []], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$row->getRawOriginal(), $lines, QuotationDocumentLine::where('kind', $row instanceof Quotation ? 'quotations' : ($row instanceof Order ? 'purchase-orders' : 'invoices'))->where('document_id', $row->id)->get()->toArray(), $row instanceof Order ? WorkOrderAllocation::where('order_id', $row->id)->get()->toArray() : []], JSON_THROW_ON_ERROR));
     }
 
     private function validOption(array $options, mixed $id, string $field): void
@@ -218,6 +224,11 @@ class NativeFinance
                     $this->validOption($form['lookups']['journals'], $data['journal_id'], 'values.journal_id');
                     $this->validOption(array_filter($form['lookups']['methods'], fn ($m) => $m['journal_id'] == $data['journal_id']), $data['payment_method_line_id'], 'values.payment_method_line_id');
                     $values += ['journal_id' => $data['journal_id'], 'payment_method_line_id' => $data['payment_method_line_id'], 'amount' => $data['amount'], 'date' => $data['date'], 'memo' => $data['reference'] ?? null, 'payment_type' => 'inbound', 'partner_type' => 'customer', 'state' => 'draft'];
+                } elseif ($kind === 'quotations') {
+                    $values += ['date_order' => $data['date'], 'validity_date' => $data['due_date'] ?? null, 'client_order_ref' => $data['reference'] ?? null, 'note' => $data['terms'] ?? null];
+                    if (! $id) {
+                        $values += ['state' => 'draft', 'creator_id' => $user->id, 'user_id' => $user->id];
+                    }
                 } elseif ($po) {
                     $values += ['work_order_id' => $data['work_order_id'] ?? null, 'ordered_at' => $data['date'], 'planned_at' => $data['due_date'] ?? null, 'partner_reference' => $data['reference'] ?? null, 'description' => $data['terms'] ?? null, 'user_id' => $user->id];
                     if (! $id) {
@@ -236,7 +247,8 @@ class NativeFinance
             if (! in_array($kind, ['items', 'payments'], true)) {
                 $po = $kind === 'purchase-orders';
                 if ($id) {
-                    $existing = $po ? $row->lines : $row->invoiceLines;
+                    $existing = $po || $kind === 'quotations' ? $row->lines : $row->invoiceLines;
+                    QuotationDocumentLine::where('kind', $kind)->where('document_id', $row->id)->delete();
                     abort_if($existing->contains(fn ($line) => filled($line->display_type) && ($line->display_type instanceof BackedEnum ? $line->display_type->value : $line->display_type) !== 'product'), 422, 'This document contains section or note lines that require an extended editor. Its existing data has been preserved.');
                     foreach ($existing as $line) {
                         $line->taxes()->detach();
@@ -250,7 +262,11 @@ class NativeFinance
                         $this->validOption($form['lookups']['taxes'], $tax, 'values.lines.'.$index.'.tax_ids');
                     }
                     $attributes = ['product_id' => $item->id, 'name' => $line['description'], 'price_unit' => $line['unit_price'], 'discount' => $line['discount'] ?? 0, 'company_id' => $company->id, 'currency_id' => $data['currency_id'], 'partner_id' => $data['partner_id'], 'uom_id' => $item->uom_id];
-                    if ($po) {
+                    if ($kind === 'quotations') {
+                        unset($attributes['partner_id'], $attributes['uom_id']);
+                        $attributes += ['order_partner_id' => $data['partner_id'], 'product_uom_id' => $item->uom_id, 'product_uom_qty' => $line['quantity'], 'product_qty' => $line['quantity']];
+                        $saved = $row->lines()->create($attributes);
+                    } elseif ($po) {
                         $attributes += ['product_qty' => $line['quantity'], 'product_uom_qty' => $line['quantity'], 'planned_at' => $line['expected_arrival'] ?? $data['due_date'] ?? $data['date']];
                         $saved = $row->lines()->create($attributes);
                     } else {
@@ -262,8 +278,11 @@ class NativeFinance
                         WorkOrderAllocation::create([...$workAllocations[$index], 'order_id' => $row->id, 'order_line_id' => $saved->id]);
                     }
                     $saved->taxes()->sync($line['tax_ids'] ?? []);
+                    if (in_array($kind, ['invoices', 'purchase-orders'], true) && filled($line['quotation_line_id'] ?? null)) {
+                        $this->linkQuotationLine($user, $kind, $row, $saved, (int) $line['quotation_line_id']);
+                    }
                 }
-                $row = $po ? Purchasing::computePurchaseOrder($row->fresh()) : Accounting::computeAccountMove($row->fresh());
+                $row = $kind === 'quotations' ? Sales::computeSaleOrder($row->fresh()) : ($po ? Purchasing::computePurchaseOrder($row->fresh()) : Accounting::computeAccountMove($row->fresh()));
             }
             $this->audit($user, $kind, $row, $id ? 'updated' : 'created', ['values' => $this->detail($user, $kind, $row)['values'], 'document' => app(FinanceDocuments::class)->snapshot($company)], $id ? null : $input['request_id'], $hash);
 
@@ -320,6 +339,31 @@ class NativeFinance
 
             return $row->fresh();
         }));
+    }
+
+    private function linkQuotationLine(User $user, string $kind, Model $document, Model $line, int $sourceId): void
+    {
+        abort_unless($this->available($user, 'quotations'), 403);
+        $source = OrderLine::query()->findOrFail($sourceId);
+        $quote = $this->record($user, 'quotations', $source->order_id, true);
+        abort_unless(in_array($this->state($quote), ['draft', 'sent', 'sale'], true), 422, 'This quotation is not available for reuse.');
+        abort_unless((int) $quote->company_id === (int) $document->company_id && (int) $quote->currency_id === (int) $document->currency_id, 422, 'Quotation company and currency must match.');
+        abort_unless((int) $source->product_id === (int) $line->product_id && (int) $source->product_uom_id === (int) $line->uom_id, 422, 'The linked item and base unit must match the quotation.');
+        abort_if($kind === 'invoices' && (int) $quote->partner_id !== (int) $document->partner_id, 422, 'The invoice customer must match the quotation.');
+        QuotationDocumentLine::create(['quotation_id' => $quote->id, 'quotation_line_id' => $source->id, 'kind' => $kind, 'document_id' => $document->id, 'document_line_id' => $line->id, 'snapshot' => ['reference' => $quote->name, 'item_id' => $source->product_id, 'unit_id' => $source->product_uom_id, 'description' => $source->name, 'quantity' => $source->product_uom_qty, 'unit_price' => $source->price_unit]]);
+        if ($kind === 'invoices') {
+            $quote->accountMoves()->syncWithoutDetaching([$document->id]);
+            $source->accountMoveLines()->syncWithoutDetaching([$line->id]);
+        }
+    }
+
+    private function quotationDocuments(User $user, int $id): array
+    {
+        return QuotationDocumentLine::where('quotation_id', $id)->get()->unique(fn ($link) => $link->kind.':'.$link->document_id)->filter(fn ($link) => $this->available($user, $link->kind))->map(function ($link) use ($user): ?array {
+            $row = $this->query($user, $link->kind)->find($link->document_id);
+
+            return $row && $user->can('view', $row) ? ['kind' => $link->kind, 'id' => $row->id, 'name' => $row->name] : null;
+        })->filter()->values()->all();
     }
 
     private function audit(User $user, string $kind, Model $row, string $action, array $changes, ?string $key = null, ?string $hash = null): void

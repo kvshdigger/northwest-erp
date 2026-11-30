@@ -24,6 +24,8 @@ use Webkul\Purchase\Filament\Admin\Clusters\Orders\Resources\PurchaseOrderResour
 use Webkul\Purchase\Filament\Admin\Clusters\Orders\Resources\VendorResource;
 use Webkul\Purchase\Models\Partner;
 use Webkul\Purchase\Models\PurchaseOrder;
+use Webkul\Sale\Filament\Clusters\Orders\Resources\QuotationResource;
+use Webkul\Sale\Models\Quotation;
 use Webkul\Security\Models\User;
 use Webkul\TimeOff\Filament\Clusters\Management\Resources\TimeOffResource;
 use Webkul\TimeOff\Models\Leave;
@@ -33,6 +35,7 @@ class BusinessWorkspace
     public function definitions(string $module): array
     {
         $finance = [
+            'quotations'      => ['Quotations', 'sales', Quotation::class, QuotationResource::class, 'Customer quotations with reusable items for invoices and purchase orders.'],
             'purchase-orders' => ['Purchase orders', 'purchases', PurchaseOrder::class, PurchaseOrderResource::class, 'Confirmed supplier orders, amounts and delivery references.'],
             'invoices'        => ['Customer invoices', 'accounting', Invoice::class, InvoiceResource::class, 'Draft and issued invoices, payment status and outstanding balances.'],
             'bills'           => ['Vendor bills', 'accounting', Bill::class, BillResource::class, 'Supplier invoices and amounts still payable.'],

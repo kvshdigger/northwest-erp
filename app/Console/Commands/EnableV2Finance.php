@@ -23,6 +23,7 @@ use Webkul\PluginManager\PackageServiceProvider;
 use Webkul\Product\Models\Product;
 use Webkul\Purchase\Models\Partner;
 use Webkul\Purchase\Models\PurchaseOrder;
+use Webkul\Sale\Models\Quotation;
 use Webkul\Security\Models\User;
 use Webkul\Support\Models\Company;
 use Webkul\Support\Services\CompanyContext;
@@ -71,7 +72,7 @@ class EnableV2Finance extends Command
             }
             $this->info('Enabled '.$name.' (no seeders executed).');
         };
-        foreach (['purchases', 'accounting', 'products'] as $name) {
+        foreach (['purchases', 'accounting', 'products', 'sales'] as $name) {
             $install($name);
         }
         foreach (['purchases_orders', 'products_products', 'accounts_accounts', 'accounts_account_moves'] as $table) {
@@ -87,7 +88,7 @@ class EnableV2Finance extends Command
         $admin = Role::where('name', Utils::getPanelUserRoleName())->first();
         if ($admin) {
             $permissions = Permission::where(function ($q) {
-                foreach (['purchase', 'accounting', 'product'] as $scope) {
+                foreach (['purchase', 'accounting', 'product', 'sale'] as $scope) {
                     $q->orWhere('name', 'like', '%_'.$scope.'_%');
                 }
             })->get();
@@ -96,7 +97,7 @@ class EnableV2Finance extends Command
         }
         if ($email = $this->option('email')) {
             $user = User::where('email', $email)->where('is_active', true)->firstOrFail();
-            foreach (['purchase_purchase::order', 'purchase_vendor', 'accounting_invoice', 'accounting_bill', 'accounting_payment', 'product_product'] as $resource) {
+            foreach (['purchase_purchase::order', 'purchase_vendor', 'accounting_invoice', 'accounting_bill', 'accounting_payment', 'product_product', 'sale_quotation'] as $resource) {
                 foreach (['view_any', 'view', 'create', 'update'] as $action) {
                     $user->givePermissionTo(Permission::findOrCreate($action.'_'.$resource, 'web'));
                 }
@@ -136,12 +137,12 @@ class EnableV2Finance extends Command
             if (! $companyIds) {
                 throw new \RuntimeException('No permitted active company is configured for the requested user.');
             }
-            foreach (['purchase-orders', 'invoices', 'bills', 'payments', 'items'] as $kind) {
+            foreach (['quotations', 'purchase-orders', 'invoices', 'bills', 'payments', 'items'] as $kind) {
                 app(NativeFinance::class)->form($user, $kind, $companyIds[0]);
                 $this->info('Verified Finance form: '.$kind);
             }
 
-            foreach ([PurchaseOrder::class, Invoice::class, Bill::class, Payment::class, Product::class, Partner::class] as $model) {
+            foreach ([Quotation::class, PurchaseOrder::class, Invoice::class, Bill::class, Payment::class, Product::class, Partner::class] as $model) {
                 foreach (['viewAny', 'create'] as $ability) {
                     if (! Gate::forUser($user)->allows($ability, $model)) {
                         throw new \RuntimeException('Finance permission verification failed for '.$model.' '.$ability);

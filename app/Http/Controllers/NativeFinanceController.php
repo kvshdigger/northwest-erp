@@ -98,7 +98,7 @@ class NativeFinanceController extends Controller
 
     public function print(Request $request, string $kind, int $record): mixed
     {
-        abort_unless(in_array($kind, ['purchase-orders', 'invoices', 'bills'], true), 404);
+        abort_unless(in_array($kind, ['quotations', 'purchase-orders', 'invoices', 'bills'], true), 404);
         $row = $this->finance->record($request->user(), $kind, $record);
         $document = $this->finance->detail($request->user(), $kind, $row);
         $event = BusinessEvent::query()->where('kind', 'finance-'.$kind)->where('record_id', $record)->where('company_id', $row->company_id)->whereIn('action', ['created', 'updated', 'confirmed'])->latest('id')->first();
