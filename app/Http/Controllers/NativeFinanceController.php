@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\FinanceConfigurationRequest;
 use App\Http\Requests\NativeFinanceRequest;
 use App\Models\BusinessEvent;
+use App\Models\PurchaseOrderEmail;
 use App\Models\WorkOrderAllocation;
 use App\Services\FinanceDocuments;
 use App\Services\NativeFinance;
 use App\Services\NativeHr;
+use App\Services\PurchaseOrderEmails;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -71,6 +73,21 @@ class NativeFinanceController extends Controller
             throw $error;
         } catch (\Exception $error) {
             throw ValidationException::withMessages(['setup' => 'Confirmation could not complete. Check the company accounting, tax, stock and journal setup before retrying.']);
+        }
+
+        return response()->json($this->finance->detail($request->user(), $kind, $row))->header('Cache-Control', 'no-store');
+    }
+
+    public function retryEmail(NativeFinanceRequest $request, string $kind, int $record): JsonResponse
+    {
+        abort_unless($kind === 'purchase-orders', 404);
+        $row = $this->finance->record($request->user(), $kind, $record);
+        abort_unless(in_array($this->finance->state($row), ['purchase', 'done'], true), 422, 'Confirm the PO before sending it.');
+        abort_unless(hash_equals($this->finance->revision($row), $request->validated('revision')), 409, 'Reopen this PO before retrying.');
+        $delivery = PurchaseOrderEmail::where('order_id', $row->id)->firstOrFail();
+        if (! in_array($delivery->status, ['sent', 'sending'], true)) {
+            $delivery->update(['recipient' => $row->partner?->email]);
+            app(PurchaseOrderEmails::class)->send($delivery);
         }
 
         return response()->json($this->finance->detail($request->user(), $kind, $row))->header('Cache-Control', 'no-store');
