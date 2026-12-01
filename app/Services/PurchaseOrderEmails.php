@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Mail\ConfirmedPurchaseOrder;
 use App\Models\BusinessEvent;
+use App\Models\CompanyEmailSetting;
 use App\Models\PurchaseOrderEmail;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Auth;
@@ -14,8 +15,12 @@ use Webkul\Purchase\Models\Order;
 
 class PurchaseOrderEmails
 {
-    public function configured(): bool
+    public function configured(?int $companyId = null): bool
     {
+        if ($companyId && ($configured = app(CompanyEmailSettings::class)->configured($companyId)) !== null) {
+            return $configured;
+        }
+
         return ! in_array(config('mail.default'), ['log', 'array'], true)
             && filter_var(config('mail.from.address'), FILTER_VALIDATE_EMAIL)
             && ! str_ends_with(config('mail.from.address'), '@example.com');
@@ -55,8 +60,9 @@ class PurchaseOrderEmails
 
             return;
         }
-        if (! $this->configured()) {
-            $delivery->update(['status' => 'not_configured']);
+        if (! $this->configured((int) Order::findOrFail($delivery->order_id)->company_id)) {
+            $companySetting = CompanyEmailSetting::where('company_id', Order::findOrFail($delivery->order_id)->company_id)->first();
+            $delivery->update(['status' => $companySetting && ! $companySetting->enabled ? 'disabled' : 'not_configured']);
 
             return;
         }
@@ -71,7 +77,8 @@ class PurchaseOrderEmails
         }
         try {
             $delivery->increment('attempts');
-            Mail::to($delivery->recipient)->send(new ConfirmedPurchaseOrder($delivery->snapshot, base64_decode($delivery->pdf, true)));
+            $mailer = app(CompanyEmailSettings::class)->mailer((int) Order::findOrFail($delivery->order_id)->company_id);
+            ($mailer ? $mailer->to($delivery->recipient) : Mail::to($delivery->recipient))->send(new ConfirmedPurchaseOrder($delivery->snapshot, base64_decode($delivery->pdf, true)));
             $delivery->update(['status' => 'sent', 'sent_at' => now()]);
         } catch (Throwable $error) {
             $delivery->update(['status' => 'failed']);
