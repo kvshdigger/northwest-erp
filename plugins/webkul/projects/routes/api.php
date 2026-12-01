@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BusinessWorkspaceController;
+use App\Http\Controllers\CompanyEmailSettingController;
 use App\Http\Controllers\HrWorkflowController;
 use App\Http\Controllers\NativeFinanceController;
 use App\Http\Controllers\NativeHrController;
@@ -47,6 +48,9 @@ $progressRoutes = function (): void {
     Route::post('work-orders/{record}/versions', [$wo, 'store'])->whereNumber('record');
     Route::put('work-orders/{record}/versions/{version}', [$wo, 'update'])->whereNumber('record')->whereNumber('version');
     Route::post('work-orders/{record}/versions/{version}/approve', [$wo, 'approve'])->whereNumber('record')->whereNumber('version');
+    Route::get('finance/email-settings', [CompanyEmailSettingController::class, 'show']);
+    Route::post('finance/email-settings', [CompanyEmailSettingController::class, 'store']);
+    Route::post('finance/email-settings/test', [CompanyEmailSettingController::class, 'test'])->middleware('throttle:3,1');
     $finance = NativeFinanceController::class;
     Route::get('finance/configuration', [$finance, 'configuration']);
     Route::post('finance/configuration', [$finance, 'saveConfiguration']);
