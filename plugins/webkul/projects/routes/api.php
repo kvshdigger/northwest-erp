@@ -56,6 +56,7 @@ $progressRoutes = function (): void {
         Route::get('{record}', [$finance, 'show'])->whereNumber('record');
         Route::put('{record}', [$finance, 'update'])->whereNumber('record');
         Route::post('{record}/cancel', [$finance, 'cancel'])->whereNumber('record');
+        Route::post('{record}/email/retry', [$finance, 'retryEmail'])->whereNumber('record');
         Route::post('{record}/confirm', [$finance, 'confirm'])->whereNumber('record');
         Route::get('{record}/print', [$finance, 'print'])->whereNumber('record');
     });
