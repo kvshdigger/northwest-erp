@@ -91,7 +91,7 @@ class FinanceRecordImport
             abort_unless(BigDecimal::of($unit->factor)->isEqualTo($entry['unit']['factor']), 422, 'Unit conversion differs from the source.');
             $item = $this->named(Product::class, $entry['attributes']['name'], $company->id);
             if ($item) {
-                abort_unless((int) $item->uom_id === $unit->id && $item->enable_purchase, 422, 'Existing item unit or purchasing setup differs from the source.');
+                abort_unless((int) $item->uom_id === $unit->id && $item->enable_purchase && $item->getRawOriginal('type') === $entry['attributes']['type'], 422, 'Existing item type, unit or purchasing setup differs from the source.');
             } else {
                 abort_unless($entry['attributes']['type'] === 'service', 422, 'Stock items require a separate inventory migration.');
                 $category = $this->named(Category::class, $entry['category']) ?? Category::create(['name' => $entry['category'], 'full_name' => $entry['category'], 'creator_id' => $actor->id]);
