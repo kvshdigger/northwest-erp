@@ -27,13 +27,13 @@ use Webkul\Support\Models\UOM;
 
 class FinanceRecordImport
 {
-    public function run(array $payload, User $actor, string $companyName, string $projectName, bool $dryRun = true): array
+    public function run(array $payload, User $actor, string $companyName, string $projectName, bool $dryRun = true, bool $renumberPo = false): array
     {
         Auth::setUser($actor);
         $connection = (new WorkOrder)->getConnection();
         $connection->beginTransaction();
         try {
-            $result = Model::withoutEvents(fn () => app(WorkOrderPurchasing::class)->run(fn () => $this->import($payload, $actor, $companyName, $projectName)));
+            $result = Model::withoutEvents(fn () => app(WorkOrderPurchasing::class)->run(fn () => $this->import($payload, $actor, $companyName, $projectName, $renumberPo)));
             $dryRun ? $connection->rollBack() : $connection->commit();
 
             return $result + ['dry_run' => $dryRun];
@@ -61,7 +61,7 @@ class FinanceRecordImport
         return $matches->first();
     }
 
-    private function import(array $p, User $actor, string $companyName, string $projectName): array
+    private function import(array $p, User $actor, string $companyName, string $projectName, bool $renumberPo): array
     {
         $company = $this->named(Company::class, $companyName) ?? abort(422, 'Target company not found.');
         app(FinanceDocuments::class)->company($actor, $company->id, true);
@@ -78,7 +78,11 @@ class FinanceRecordImport
             return $this->result($wo, $po) + ['already_imported' => true];
         }
         abort_if(WorkOrder::where('company_id', $company->id)->where('reference', $p['work_order']['reference'])->exists(), 409, 'Work Order reference already exists; no records were changed.');
-        abort_if(PurchaseOrder::withoutGlobalScopes()->where('company_id', $company->id)->where('name', $p['po']['name'])->exists(), 409, 'PO reference already exists; no records were changed.');
+        $poName = $p['po']['name'];
+        if (PurchaseOrder::withoutGlobalScopes()->where('company_id', $company->id)->where('name', $poName)->exists()) {
+            abort_unless($renumberPo, 409, 'PO reference already exists; no records were changed.');
+            $poName = app(FinanceDocuments::class)->next($company, 'po', substr($p['po']['ordered_at'], 0, 10));
+        }
         abort_unless($p['po']['state'] === 'purchase' && $p['work_order']['state'] === 'active', 422, 'This importer preserves an approved WO and a confirmed PO only.');
         $currency = $this->named(Currency::class, $p['currency']) ?? abort(422, 'Currency not found.');
         abort_unless((int) $company->currency_id === $currency->id, 422, 'The target company currency differs from the source.');
@@ -117,7 +121,7 @@ class FinanceRecordImport
         }
         $wo->update(['current_version_id' => $version->id]);
         abort_unless(BigDecimal::of($p['po']['tax_amount'])->isZero(), 422, 'Taxed orders need explicit tax mapping.');
-        $po = PurchaseOrder::create([...Arr::only($p['po'], ['name', 'state', 'ordered_at', 'planned_at', 'approved_at', 'partner_reference', 'description', 'invoice_status', 'receipt_status', 'currency_rate', 'untaxed_amount', 'tax_amount', 'total_amount', 'created_at']), 'company_id' => $company->id, 'partner_id' => $supplier->id, 'currency_id' => $currency->id, 'user_id' => $actor->id, 'creator_id' => $actor->id, 'work_order_id' => $wo->id]);
+        $po = PurchaseOrder::create([...Arr::only($p['po'], ['name', 'state', 'ordered_at', 'planned_at', 'approved_at', 'partner_reference', 'description', 'invoice_status', 'receipt_status', 'currency_rate', 'untaxed_amount', 'tax_amount', 'total_amount', 'created_at']), 'company_id' => $company->id, 'partner_id' => $supplier->id, 'currency_id' => $currency->id, 'user_id' => $actor->id, 'creator_id' => $actor->id, 'work_order_id' => $wo->id, 'name' => $poName, 'partner_reference' => $poName === $p['po']['name'] ? ($p['po']['partner_reference'] ?? null) : 'Imported from local '.$p['po']['name'].' · '.$wo->reference]);
         $total = BigDecimal::zero();
         $awards = collect($data['lines'])->keyBy('key');
         foreach ($p['lines'] as $source) {
@@ -142,7 +146,7 @@ class FinanceRecordImport
             $sequence->update(['next_number' => $number + 1]);
         }
         $result = $this->result($wo, $po);
-        BusinessEvent::create(['company_id' => $company->id, 'actor_id' => $actor->id, 'kind' => 'finance-import', 'record_id' => $wo->id, 'action' => 'imported', 'request_id' => $p['batch_id'], 'payload_hash' => $hash, 'changes' => $result + ['project_id' => $project->id, 'main_contractor' => $company->name]]);
+        BusinessEvent::create(['company_id' => $company->id, 'actor_id' => $actor->id, 'kind' => 'finance-import', 'record_id' => $wo->id, 'action' => 'imported', 'request_id' => $p['batch_id'], 'payload_hash' => $hash, 'changes' => $result + ['project_id' => $project->id, 'main_contractor' => $company->name, 'source_po_reference' => $p['po']['name']]]);
         BusinessEvent::create(['company_id' => $company->id, 'actor_id' => $actor->id, 'kind' => 'finance-purchase-orders', 'record_id' => $po->id, 'action' => 'created', 'changes' => ['source' => 'local-record-import', 'document' => app(FinanceDocuments::class)->snapshot($company)]]);
 
         return $result + ['already_imported' => false];
