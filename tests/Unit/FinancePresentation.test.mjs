@@ -30,3 +30,10 @@ test('renders calendar dates independently of the browser timezone', () => {
     assert.equal(UI.cell('Date', '2026-12-03'), '03 Dec 2026');
     assert.equal(UI.cell('Reference', '2026-12-03'), '2026-12-03');
 });
+
+test('previews discounted line amounts without rounding stored inputs', () => {
+    assert.equal(UI.lineAmount('2','100','10'),180);
+    assert.equal(UI.lineAmount('3','0.125','0'),0.375);
+    assert.equal(UI.lineAmount('2','100','100'),0);
+    assert.equal(UI.lineAmount('','100','10'),0);
+});

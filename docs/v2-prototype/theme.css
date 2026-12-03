@@ -668,3 +668,27 @@ input[type="checkbox"] { accent-color: var(--accent); min-height: 0; width: 14px
 @media (max-width: 600px) {
     .finance-surface .heading > div:first-child { flex-basis: auto; }
 }
+
+/* Invoice lines follow the purchase-order row editor. */
+.invoice-editor-page { width: min(1480px,100%); }
+.invoice-editor-page .invoice-lines-table table { min-width: 1440px; }
+.invoice-editor-page .invoice-lines-table [data-po-column=item_id] { min-width: 240px; }
+.invoice-editor-page .invoice-lines-table [data-po-column=description] { min-width: 240px; }
+.invoice-editor-page .invoice-lines-table [data-po-column=account_id] { min-width: 210px; }
+.invoice-editor-page .invoice-lines-table [data-po-column=quantity],
+.invoice-editor-page .invoice-lines-table [data-po-column=unit_price],
+.invoice-editor-page .invoice-lines-table [data-po-column=amount] { min-width: 130px; }
+.invoice-editor-page .invoice-lines-table [data-po-column=unit] { min-width: 80px; }
+.invoice-editor-page .invoice-lines-table .finance-line .field { font-size: 0; }
+.invoice-editor-page .invoice-lines-table .input:focus-visible { outline-offset: 0; }
+.invoice-editor-page [data-add] { margin-top: 18px; }
+.invoice-editor-page .po-totals { margin-top: 24px; }
+.invoice-editor-page .po-totals .po-subtotal { display: flex; }
+.invoice-editor-page .po-totals p { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; margin: 0; padding: 14px 0; border-bottom: 1px solid #e1e3e8; font-size: 14px; text-align: left; }
+.invoice-editor-page .po-totals p:last-child { border-bottom: 0; }
+.invoice-editor-page .po-totals strong { text-align: right; white-space: nowrap; }
+@media (min-width: 801px) {
+    .invoice-editor-page .invoice-lines-table th:first-child,
+    .invoice-editor-page .invoice-lines-table td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 #e4e8ef; }
+    .invoice-editor-page .invoice-lines-table th:first-child { background: #f8f9fc; }
+}

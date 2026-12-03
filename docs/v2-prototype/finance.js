@@ -23,6 +23,9 @@
             const tone=['purchase','sale','approved','posted','paid','done'].includes(key)?'success':['cancel','cancelled','rejected'].includes(key)?'danger':['pending','to_approve','to approve','partial','in_payment','link_requested'].includes(key)?'warning':'neutral';
             return '<span class="finance-status finance-status--'+tone+'">'+esc(names[key]||FinanceUI.label(value)||'—')+'</span>';
         },
+        lineAmount(quantity,unitPrice,discount=0) {
+            return Number(quantity || 0) * Number(unitPrice || 0) * (1 - Number(discount || 0) / 100);
+        },
         money(value,currency='') {
             if (value === null || value === undefined || value === '') return '—';
             const number=Number(value);
@@ -146,22 +149,24 @@
                 form.elements.company_id.onchange = () => { const company = Number(form.elements.company_id.value); if (!company) return; modal.close(); this.open(kind, null, reload, true, company,source&&company===Number(source.values.company_id)?source:null); };
                 modal.content.querySelector('[data-cancel]').onclick = modal.close;
                 let lineHost = modal.content.querySelector('[data-lines]');
-                const poColumns = [{key:'work_order_line_key',label:'Work Order item'},{key:'item_id',label:'Item',required:true},{key:'unit',label:'Unit'},{key:'description',label:'Description'},{key:'expected_arrival',label:'Expected Arrival'},{key:'quantity',label:'Quantity',required:true},{key:'unit_price',label:'Unit Price',required:true},{key:'tax_ids',label:'Taxes'},{key:'discount',label:'Discount (%)'},{key:'amount',label:'Amount',required:true}];
-                let visibleColumns = new Set(poColumns.filter(c=>!['work_order_line_key','description','expected_arrival','discount'].includes(c.key)).map(c=>c.key));
-                const applyColumns = () => { if(kind!=='purchase-orders')return; form.querySelectorAll('[data-po-column]').forEach(cell=>{cell.hidden=!visibleColumns.has(cell.dataset.poColumn);}); };
-                if (kind === 'purchase-orders') {
-                    lineHost.outerHTML = '<div class="po-table-tools"><button class="btn" type="button" data-columns>Columns</button></div><div class="tablewrap po-table"><table><thead><tr>'+poColumns.map(c=>'<th data-po-column="'+c.key+'">'+esc(c.label)+'</th>').join('')+'<th>Actions</th></tr></thead><tbody data-lines></tbody></table></div><p class="po-subtotal">Untaxed Amount: <strong data-po-subtotal>0.00</strong></p>';
+                const tabularLines = ['purchase-orders','invoices'].includes(kind);
+                const poColumns = kind === 'invoices' ? [{key:'item_id',label:'Item',required:true},{key:'description',label:'Description'},{key:'unit',label:'Unit'},{key:'quantity',label:'Quantity',required:true},{key:'unit_price',label:'Unit Price',required:true},{key:'discount',label:'Discount (%)'},{key:'account_id',label:'Income Account',required:true},{key:'tax_ids',label:'Taxes'},{key:'amount',label:'Amount',required:true}] : [{key:'work_order_line_key',label:'Work Order item'},{key:'item_id',label:'Item',required:true},{key:'unit',label:'Unit'},{key:'description',label:'Description'},{key:'expected_arrival',label:'Expected Arrival'},{key:'quantity',label:'Quantity',required:true},{key:'unit_price',label:'Unit Price',required:true},{key:'tax_ids',label:'Taxes'},{key:'discount',label:'Discount (%)'},{key:'amount',label:'Amount',required:true}];
+                const defaultColumns = () => poColumns.filter(c=>!(kind==='invoices'?['discount']:['work_order_line_key','description','expected_arrival','discount']).includes(c.key)).map(c=>c.key);
+                let visibleColumns = new Set(defaultColumns());
+                const applyColumns = () => { if(!tabularLines)return; form.querySelectorAll('[data-po-column]').forEach(cell=>{cell.hidden=!visibleColumns.has(cell.dataset.poColumn);}); };
+                if (tabularLines) {
+                    lineHost.outerHTML = '<div class="po-table-tools"><button class="btn" type="button" data-columns>Columns</button></div><div class="tablewrap po-table invoice-lines-table" tabindex="0" role="region" aria-label="Document line items"><table><thead><tr>'+poColumns.map(c=>'<th scope="col" data-po-column="'+c.key+'">'+esc(c.label)+'</th>').join('')+'<th>Actions</th></tr></thead><tbody data-lines></tbody></table></div><p class="po-subtotal">Untaxed Amount: <strong data-po-subtotal>0.00</strong></p>';
                     lineHost=form.querySelector('[data-lines]');
-                    form.querySelector('[data-columns]').onclick=()=>{const picker=this.dialog('Columns');picker.content.innerHTML=poColumns.map(c=>'<label class="po-column-choice"><input type="checkbox" value="'+c.key+'" '+(visibleColumns.has(c.key)?'checked ':'')+(c.required?'disabled':'')+'> '+esc(c.label)+'</label>').join('')+'<div class="actions"><button class="btn" data-reset>Reset</button><button class="btn primary" data-apply>Apply Columns</button></div>';picker.content.querySelector('[data-reset]').onclick=()=>picker.content.querySelectorAll('input').forEach(n=>{n.checked=!['work_order_line_key','description','expected_arrival','discount'].includes(n.value);});picker.content.querySelector('[data-apply]').onclick=()=>{visibleColumns=new Set([...picker.content.querySelectorAll('input:checked')].map(n=>n.value));applyColumns();picker.close();};};
+                    form.querySelector('[data-columns]').onclick=()=>{const picker=this.dialog('Columns');picker.content.innerHTML=poColumns.map(c=>'<label class="po-column-choice"><input type="checkbox" value="'+c.key+'" '+(visibleColumns.has(c.key)?'checked ':'')+(c.required?'disabled':'')+'> '+esc(c.label)+'</label>').join('')+'<div class="actions"><button class="btn" data-reset>Reset</button><button class="btn primary" data-apply>Apply Columns</button></div>';picker.content.querySelector('[data-reset]').onclick=()=>picker.content.querySelectorAll('input').forEach(n=>{n.checked=defaultColumns().includes(n.value);});picker.content.querySelector('[data-apply]').onclick=()=>{visibleColumns=new Set([...picker.content.querySelectorAll('input:checked')].map(n=>n.value));applyColumns();picker.close();};};
                 }
-                const updateAmounts=()=>{if(kind!=='purchase-orders')return;let total=0;lineHost.querySelectorAll('.finance-line').forEach(row=>{const get=k=>Number(row.querySelector('[name='+k+']')?.value||0);const amount=get('quantity')*get('unit_price')*(1-get('discount')/100);row.querySelector('[data-amount]').textContent=amount.toFixed(2);total+=amount;});const currency=look.currencies.find(c=>c.id==form.elements.currency_id.value)?.name||'';form.querySelector('[data-po-subtotal]').textContent=currency+' '+total.toFixed(2);const totalOutput=form.querySelector('[data-po-total]');if(totalOutput)totalOutput.textContent=lineHost.querySelectorAll('[name=tax_ids] option:checked').length?'Calculated on save':currency+' '+total.toFixed(2);};
+                const updateAmounts=()=>{if(!tabularLines)return;let total=0;lineHost.querySelectorAll('.finance-line').forEach(row=>{const get=k=>Number(row.querySelector('[name='+k+']')?.value||0);const amount=FinanceUI.lineAmount(get('quantity'),get('unit_price'),get('discount'));row.querySelector('[data-amount]').textContent=FinanceUI.money(amount);total+=amount;});const currency=look.currencies.find(c=>c.id==form.elements.currency_id.value)?.name||'';form.querySelector('[data-po-subtotal]').textContent=FinanceUI.money(total,currency);const totalOutput=form.querySelector('[data-po-total]');if(totalOutput)totalOutput.textContent=lineHost.querySelectorAll('[name=tax_ids] option:checked').length?'Calculated on save':FinanceUI.money(total,currency);};
                 const selectedWorkOrder = () => look.work_orders?.find(w => String(w.id) === form.elements.work_order_id?.value);
                 const addLine = (line = {}) => {
                     const award = selectedWorkOrder();
                     if(kind==='purchase-orders')poColumns.find(c=>c.key==='work_order_line_key').required=!!award;
-                    const node = document.createElement(kind === 'purchase-orders' ? 'tr' : 'fieldset'); node.className = 'finance-line';
-                    node.innerHTML = (line.quotation_line_id&&kind!=='quotations'?'<input type="hidden" name="quotation_line_id" value="'+esc(line.quotation_line_id)+'">':'') + '<legend>Item</legend><div class="formgrid">' + (award ? this.select('work_order_line_key', 'Work Order item / available quantity', award.lines.filter(l=>!line.quotation_line_id||String(l.item_id)===String(line.item_id)).map(l => ({id:l.key,name:l.description+' · '+l.route_name+' · available '+l.available+' '+l.unit})), line.work_order_line_key) : '') + this.select('item_id', 'Item', look.items, line.item_id) + this.input('description', 'Description', line.description, 'text', true) + this.input('quantity', 'Quantity (item base unit)', Number(line.quantity ?? 1), 'number', true) + this.input('unit_price', 'Unit price', Number(line.unit_price ?? 0), 'number', true) + this.input('discount', 'Discount (%)', Number(line.discount ?? 0), 'number') + (!['purchase-orders','quotations'].includes(kind) ? this.select('account_id', 'Account', look.accounts, line.account_id) : '') + '<label class="field">Taxes<select class="input" name="tax_ids" multiple>' + look.taxes.map(t => '<option value="' + t.id + '" ' + ((line.tax_ids || []).includes(t.id) ? 'selected' : '') + '>' + esc(t.name) + '</option>').join('') + '</select></label></div><button class="btn" type="button" data-remove>Remove Item</button>';
-                    if (kind === 'purchase-orders') {
+                    const node = document.createElement(tabularLines ? 'tr' : 'fieldset'); node.className = 'finance-line';
+                    node.innerHTML = (line.quotation_line_id&&kind!=='quotations'?'<input type="hidden" name="quotation_line_id" value="'+esc(line.quotation_line_id)+'">':'') + '<legend>Item</legend><div class="formgrid">' + (award ? this.select('work_order_line_key', 'Work Order item / available quantity', award.lines.filter(l=>!line.quotation_line_id||String(l.item_id)===String(line.item_id)).map(l => ({id:l.key,name:l.description+' · '+l.route_name+' · available '+l.available+' '+l.unit})), line.work_order_line_key) : '') + this.select('item_id', 'Item', look.items, line.item_id) + this.input('description', 'Description', line.description, 'text', true) + this.input('quantity', 'Quantity (item base unit)', Number(line.quantity ?? 1), 'number', true) + this.input('unit_price', 'Unit price', Number(line.unit_price ?? 0), 'number', true) + this.input('discount', 'Discount (%)', Number(line.discount ?? 0), 'number') + (!['purchase-orders','quotations'].includes(kind) ? this.select('account_id', kind === 'invoices' ? 'Income Account' : 'Account', look.accounts, line.account_id) : '') + '<label class="field">Taxes<select class="input" name="tax_ids" multiple>' + look.taxes.map(t => '<option value="' + t.id + '" ' + ((line.tax_ids || []).includes(t.id) ? 'selected' : '') + '>' + esc(t.name) + '</option>').join('') + '</select></label></div><button class="btn" type="button" data-remove>Remove Item</button>';
+                    if (tabularLines) {
                         const controls = [...node.querySelectorAll('.field')];
                         const cells = poColumns.map(column => {
                             const cell=document.createElement('td'); cell.dataset.poColumn=column.key;
@@ -175,8 +180,8 @@
                         const sourceInput=node.querySelector('[name=quotation_line_id]'); if(sourceInput)action.appendChild(sourceInput); node.replaceChildren(...cells,action);
                         node.querySelector('[name=tax_ids]').size=1;
                     }
-                    lineHost.appendChild(node); if(kind==='purchase-orders'){const item=look.items.find(i=>i.id==line.item_id);node.querySelector('[data-unit]').textContent=look.uoms.find(u=>u.id==item?.uom_id)?.name||'—';}
-                    node.querySelector('[name=item_id]').onchange = e => { const sourceInput=node.querySelector('[name=quotation_line_id]'); if(sourceInput)sourceInput.remove(); const item = look.items.find(i => i.id == e.target.value); if (!item) return; node.querySelector('[name=description]').value = item.name; if(kind==='purchase-orders')node.querySelector('[data-unit]').textContent=look.uoms.find(u=>u.id==item.uom_id)?.name||'—'; node.querySelector('[name=unit_price]').value = kind === 'purchase-orders' || kind === 'bills' ? (item.cost ?? 0) : (item.price ?? 0); };
+                    lineHost.appendChild(node); if(tabularLines){const item=look.items.find(i=>i.id==line.item_id);node.querySelector('[data-unit]').textContent=look.uoms.find(u=>u.id==item?.uom_id)?.name||'—';}
+                    node.querySelector('[name=item_id]').onchange = e => { const sourceInput=node.querySelector('[name=quotation_line_id]'); if(sourceInput)sourceInput.remove(); const item = look.items.find(i => i.id == e.target.value); if (!item) return; node.querySelector('[name=description]').value = item.name; if(tabularLines)node.querySelector('[data-unit]').textContent=look.uoms.find(u=>u.id==item.uom_id)?.name||'—'; node.querySelector('[name=unit_price]').value = kind === 'purchase-orders' || kind === 'bills' ? (item.cost ?? 0) : (item.price ?? 0); };
                     if (award) {
                         const source = node.querySelector('[name=work_order_line_key]');
                         node.querySelector('[name=item_id]').disabled = true;
@@ -219,6 +224,24 @@
                     form.elements.currency_id.addEventListener('change',updateAmounts);
                     updateAmounts();
                     form.addEventListener('invalid',event=>{const pane=event.target.closest('[data-po-pane]');if(pane?.hidden)details.querySelector('[data-po-tab="'+pane.dataset.poPane+'"]').click();},true);
+                }
+                if (kind === 'invoices') {
+                    modal.host.classList.add('invoice-editor-page');
+                    const terms = form.elements.terms.closest('.field');
+                    const termsCard = document.createElement('section'); termsCard.className='finance-card';
+                    termsCard.innerHTML='<header class="finance-card-heading"><h3>Terms and Conditions</h3><p>Optional notes and terms shown on this invoice.</p></header><div class="finance-card-body"></div>';
+                    termsCard.querySelector('.finance-card-body').appendChild(terms);
+                    form.querySelector('[data-error]').before(termsCard);
+                    const subtotal = form.querySelector('.po-subtotal');
+                    const totals = document.createElement('div'); totals.className='po-totals';
+                    subtotal.before(totals); totals.appendChild(subtotal);
+                    totals.before(form.querySelector('[data-add]'));
+                    totals.insertAdjacentHTML('beforeend','<p>Total Amount <strong data-po-total></strong></p>');
+                    const lineCard = lineHost.closest('.finance-card');
+                    lineCard.querySelector('.finance-card-heading p').textContent='One row per item. Use Columns to show discounts or hide optional fields. Scroll horizontally to see all columns.';
+                    form.elements.currency_id.addEventListener('change',updateAmounts);
+                    form.addEventListener('invalid',event=>{const cell=event.target.closest('[data-po-column]');if(cell?.hidden){visibleColumns.add(cell.dataset.poColumn);applyColumns();}},true);
+                    updateAmounts();
                 }
                 let attempt = null;
                 form.onsubmit = async e => {
