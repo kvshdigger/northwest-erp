@@ -200,3 +200,19 @@ it('allows a creator to withdraw pending attendance and resubmit a corrected shi
     $payload['values']['break_minutes'] = 30;
     $this->postJson($this->base.'attendance', $payload)->assertCreated()->assertJsonPath('values.worked_minutes', 510);
 });
+
+it('exposes salary and payroll navigation only to payroll managers', function (): void {
+    $catalog = collect(app(HrWorkflows::class)->catalog($this->user))->keyBy('key');
+    expect($catalog['compensation']['state'])->toBe('available')
+        ->and($catalog['payroll-rules']['state'])->toBe('available')
+        ->and($catalog['expenses']['state'])->toBe('available');
+
+    $staff = SecurityHelper::authenticateWithPermissions([])->refresh();
+    Employee::factory()->create(['user_id' => $staff->id, 'company_id' => $staff->default_company_id, 'is_active' => true]);
+    $catalog = collect(app(HrWorkflows::class)->catalog($staff))->keyBy('key');
+    expect($catalog['compensation']['state'])->toBe('restricted')
+        ->and($catalog['payroll-rules']['state'])->toBe('restricted')
+        ->and($catalog['checklists']['state'])->toBe('restricted')
+        ->and($catalog['self-service']['state'])->toBe('available');
+    $this->getJson($this->base.'payroll-rules/form')->assertForbidden();
+});

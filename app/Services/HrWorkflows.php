@@ -41,7 +41,12 @@ class HrWorkflows
 
     public function catalog(User $user): array
     {
-        return collect(['attendance', 'payroll', 'documents', 'self-service'])->map(fn ($kind) => ['key' => $kind, 'title' => self::TITLES[$kind], 'description' => 'Employee workflows with company permissions and private self-service access.', 'workflow' => true, 'state' => ! $this->enabled() ? 'not_installed' : ($this->manager($user, $kind) || $this->ownEmployee($user) ? 'available' : 'restricted')])->all();
+        return collect(['attendance', 'compensation', 'payroll', 'payroll-rules', 'documents', 'checklists', 'expenses', 'self-service'])->map(function ($kind) use ($user): array {
+            $managerOnly = in_array($kind, ['compensation', 'payroll-rules', 'checklists'], true);
+            $available = $this->manager($user, $kind) || (! $managerOnly && $this->ownEmployee($user));
+
+            return ['key' => $kind, 'title' => self::TITLES[$kind], 'description' => 'Employee workflows with company permissions and private self-service access.', 'workflow' => true, 'state' => ! $this->enabled() ? 'not_installed' : ($available ? 'available' : 'restricted')];
+        })->all();
     }
 
     public function query(User $user, string $kind, bool $self = false): Builder
