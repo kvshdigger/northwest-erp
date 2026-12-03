@@ -3,6 +3,7 @@
 use App\Models\BusinessEvent;
 use App\Models\FinanceConfiguration;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Webkul\Account\Models\Account;
 use Webkul\Account\Models\Journal;
@@ -165,3 +166,20 @@ it('rolls back document and sequence changes when the audit record fails', funct
     expect(PurchaseOrder::count())->toBe(0);
     $this->getJson($this->base.'configuration')->assertOk()->assertJsonPath('settings.po_next', 1);
 });
+
+it('reports missing settlement accounts without saving a partial draft and allows retry after setup', function (string $kind, string $journalType, string $settlementType, string $property, string $label): void {
+    Account::query()->where('account_type', $settlementType)->update(['deprecated' => true]);
+    DB::table('partners_partner_company_properties')->update([$property => null]);
+    DB::table('partners_partners')->update([$property => null]);
+    $journal = Journal::query()->where('company_id', $this->company->id)->where('type', $journalType)->firstOrFail();
+    $income = Account::query()->whereHas('companies', fn ($q) => $q->whereKey($this->company->id))->whereIn('account_type', $kind === 'bills' ? Account::expenseTypes() : Account::incomeTypes())->firstOrFail();
+    $payload = ['request_id' => (string) Str::uuid(), 'values' => [...$this->values, 'journal_id' => $journal->id, 'lines' => [[...$this->values['lines'][0], 'quantity' => '1', 'unit_price' => '19525.00', 'discount' => '0', 'account_id' => $income->id]]]];
+    $before = Move::count();
+    $this->postJson($this->base.$kind, $payload)->assertUnprocessable()->assertJsonValidationErrors('account_id')->assertSee($label);
+    expect(Move::count())->toBe($before)->and(BusinessEvent::where('kind', 'finance-'.$kind)->count())->toBe(0);
+    Account::query()->where('account_type', $settlementType)->update(['deprecated' => false]);
+    $this->postJson($this->base.$kind, $payload)->assertCreated()->assertJsonPath('state', 'draft')->assertJsonPath('total', '19525.0000');
+})->with([
+    ['invoices', 'sale', 'asset_receivable', 'property_account_receivable_id', 'Accounts Receivable'],
+    ['bills', 'purchase', 'liability_payable', 'property_account_payable_id', 'Accounts Payable'],
+]);

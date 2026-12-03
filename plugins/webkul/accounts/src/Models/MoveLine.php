@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Spatie\EloquentSortable\Sortable;
 use Spatie\EloquentSortable\SortableTrait;
 use Webkul\Account\Database\Factories\MoveLineFactory;
@@ -581,6 +582,16 @@ class MoveLine extends Model implements Sortable
 
     public function computeAmountResidual()
     {
+        if (! $this->account) {
+            $account = $this->display_type === DisplayType::PAYMENT_TERM
+                ? ($this->move->isSaleDocument(true) ? 'Accounts Receivable' : 'Accounts Payable')
+                : 'a ledger account';
+
+            throw ValidationException::withMessages([
+                'account_id' => "Configure {$account} for this company under Accounting > Configurations > Chart of Accounts, then retry saving the draft.",
+            ]);
+        }
+
         $shouldCompute = $this->account->reconcile
             || in_array($this->account->account_type, [
                 AccountType::ASSET_CASH,
