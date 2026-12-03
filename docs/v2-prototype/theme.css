@@ -692,3 +692,85 @@ input[type="checkbox"] { accent-color: var(--accent); min-height: 0; width: 14px
     .invoice-editor-page .invoice-lines-table td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 #e4e8ef; }
     .invoice-editor-page .invoice-lines-table th:first-child { background: #f8f9fc; }
 }
+
+/* Account menu and browser appearance preference. */
+.account-area { position: relative; }
+.account-trigger { border: 0; padding: 0; display: flex; align-items: center; gap: 12px; background: transparent; color: inherit; text-align: left; border-radius: 8px; }
+.account-trigger .avatar { width: 40px; height: 40px; font-size: 12px; }
+.account-menu { position: absolute; right: 0; top: calc(100% + 16px); width: 300px; max-width: calc(100vw - 32px); border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 12px 36px #19203626; z-index: 20; color: var(--ink); }
+.account-menu[hidden] { display: none; }
+.account-menu-heading { padding: 18px; border-bottom: 1px solid var(--line); }
+.account-menu-label { display: block; font-size: 11px; font-weight: 550; color: var(--muted); margin-bottom: 10px; }
+.appearance-options { display: grid; grid-template-columns: repeat(3,1fr); gap: 5px; padding: 4px; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; }
+.appearance-options button { border: 0; background: transparent; border-radius: 6px; color: var(--muted); font-size: 12px; font-weight: 550; min-height: 38px; }
+.appearance-options button[aria-pressed=true] { background: #fff; color: #5141c7; box-shadow: 0 1px 4px #19203614; }
+.account-identity { display: flex; flex-direction: column; padding: 18px; gap: 6px; }
+.account-identity .account-menu-label { margin-bottom: 0; }
+.account-identity strong { font-size: 14px; overflow-wrap: anywhere; }
+.account-product { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.account-product span { font-size: 10px; margin-left: 5px; padding: 3px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.account-menu form { margin: 0; padding: 8px; border-top: 1px solid var(--line); }
+.account-signout { border: 0; background: transparent; border-radius: 7px; width: 100%; text-align: left; padding: 12px; color: #ae3434; font-size: 13px; font-weight: 550; }
+.account-signout:hover { background: #fff3f2; }
+html[data-theme=light] { color-scheme: light; }
+html[data-theme=dark] { color-scheme: dark; --ink: #e4e9f3; --muted: #a5b0c4; --line: #344057; --surface: #1c2639; --accent: #aa9cff; --accent-soft: #30294e; background: #111827; }
+html[data-theme=dark] body, html[data-theme=dark] .main { background: #111827; color: var(--ink); }
+html[data-theme=dark] .sidebar, html[data-theme=dark] .top, html[data-theme=dark] .panel, html[data-theme=dark] .modal, html[data-theme=dark] .account-menu { background: #182133; border-color: var(--line); color: var(--ink); }
+html[data-theme=dark] .brand, html[data-theme=dark] h1, html[data-theme=dark] h2, html[data-theme=dark] h3, html[data-theme=dark] .company-context strong, html[data-theme=dark] .project, html[data-theme=dark] td b { color: #edf1fa; }
+html[data-theme=dark] .nav, html[data-theme=dark] .project-tabs button { color: #b5c0d2; }
+html[data-theme=dark] .nav.active { background: #30294e; color: #c6baff; }
+html[data-theme=dark] .icon { filter: brightness(0) invert(1); }
+html[data-theme=dark] .btn:not(.primary), html[data-theme=dark] .input, html[data-theme=dark] .project { background: #202c40; border-color: #46536c; color: #e1e8f4; }
+html[data-theme=dark] .btn:not(.primary):hover { background: #2a3750; }
+html[data-theme=dark] .btn.primary { background: #7160df; border-color: #7160df; color: #fff; }
+html[data-theme=dark] .field, html[data-theme=dark] .field label, html[data-theme=dark] td { color: #d1daea; }
+html[data-theme=dark] .muted, html[data-theme=dark] .foot, html[data-theme=dark] .formula-help, html[data-theme=dark] .settings-subtitle, html[data-theme=dark] .connection-status { color: #a5b0c4; }
+html[data-theme=dark] th, html[data-theme=dark] .settings-panel, html[data-theme=dark] .stat, html[data-theme=dark] .workspace-card, html[data-theme=dark] .global-search, html[data-theme=dark] .module-empty, html[data-theme=dark] .module-intro { background: #1e293d; border-color: var(--line); color: #c3cde0; }
+html[data-theme=dark] td, html[data-theme=dark] th, html[data-theme=dark] .tablewrap { border-color: var(--line); }
+html[data-theme=dark] tbody tr:hover { background: #233047; }
+html[data-theme=dark] .notice { background: #302b49; border-color: #4f456d; color: #cec3f6; }
+html[data-theme=dark] .modal .heading, html[data-theme=dark] .modal-actions, html[data-theme=dark] .settings-footer { background: #182133; border-color: var(--line); }
+html[data-theme=dark] .scope-badge, html[data-theme=dark] .pill { background: #243e36; color: #a0dbc2; }
+html[data-theme=dark] .pill.pending { background: #443922; color: #edcf99; }
+html[data-theme=dark] .finance-surface { --finance-border: #364159; --finance-muted: #a5b0c4; color: #e4e9f3; }
+html[data-theme=dark] .finance-editor, html[data-theme=dark] .po-reference-page { background: #111827; }
+html[data-theme=dark] .finance-surface .finance-card, html[data-theme=dark] .finance-surface .po-card, html[data-theme=dark] .vendor-section { background: #182133; border-color: #364159; }
+html[data-theme=dark] .finance-navigation, html[data-theme=dark] .finance-surface .finance-card-heading, html[data-theme=dark] .finance-surface .po-card-title, html[data-theme=dark] .finance-surface .po-detail-tabs, html[data-theme=dark] .vendor-section-heading { background: #1c283d; border-color: #364159; }
+html[data-theme=dark] .finance-nav-group { border-color: #364159; }
+html[data-theme=dark] .finance-nav-group .btn { background: transparent; color: #c2ccde; }
+html[data-theme=dark] .finance-nav-group .btn.primary, html[data-theme=dark] .finance-nav-group .btn.primary:hover, html[data-theme=dark] .finance-surface .po-detail-tabs [aria-selected=true] { background: #383054; color: #d4c7ff; }
+html[data-theme=dark] .finance-surface .field, html[data-theme=dark] .vendor-editor .field, html[data-theme=dark] .finance-check { color: #cbd5e7; }
+html[data-theme=dark] .finance-surface .input, html[data-theme=dark] .vendor-editor .input { background: #202c40; color: #edf1fa; border-color: #46536c; }
+html[data-theme=dark] .finance-surface .input:disabled { background: #1d2739; color: #a5b0c4; }
+html[data-theme=dark] .finance-surface .input::placeholder, html[data-theme=dark] .vendor-editor .input::placeholder { color: #9aa7bf; }
+html[data-theme=dark] .finance-surface .input:focus-visible { outline-color: #6655ac; }
+html[data-theme=dark] .finance-surface .module-search, html[data-theme=dark] .finance-surface .finance-line:not(tr), html[data-theme=dark] .finance-surface .po-totals, html[data-theme=dark] .finance-dialog .hr-detail, html[data-theme=dark] .finance-summary-grid .stat { background: #1e293d; border-color: #364159; }
+html[data-theme=dark] .finance-surface table th, html[data-theme=dark] .finance-surface .finance-record-table table th:last-child, html[data-theme=dark] .invoice-editor-page .invoice-lines-table th:first-child { background: #1e293d; color: #bac6db; }
+html[data-theme=dark] .finance-surface table td, html[data-theme=dark] .finance-surface .finance-record-table table td:first-child { color: #d0daeb; border-color: #344057; }
+html[data-theme=dark] .finance-surface .finance-record-table table td:last-child, html[data-theme=dark] .invoice-editor-page .invoice-lines-table td:first-child { background: #182133; box-shadow: -1px 0 #344057; }
+html[data-theme=dark] .finance-dialog > .heading { background: #182133; border-color: #364159; }
+html[data-theme=dark] .finance-surface .notice { background: #302b49; border-color: #4f456d; color: #cec3f6; }
+html[data-theme=dark] .finance-surface .notice[role=alert]:not(:empty) { background: #452d32; border-color: #7c454e; color: #ffbec4; }
+html[data-theme=dark] .finance-status--neutral { color: #d4c8f7; background: #38304c; border-color: #534967; }
+html[data-theme=dark] .finance-status--success { color: #9ce0bd; background: #203d32; border-color: #355d49; }
+html[data-theme=dark] .finance-status--warning { color: #f1d29a; background: #423621; border-color: #655133; }
+html[data-theme=dark] .finance-status--danger { color: #ffb9bb; background: #452c34; border-color: #6e404c; }
+html[data-theme=dark] .finance-reference-preview { color: #d4c8ff; background: #30294e; border-color: #53476d; }
+html[data-theme=dark] .finance-logo-upload .finance-logo { background: #fff; border-radius: 6px; padding: 8px; }
+html[data-theme=dark] .appearance-options button[aria-pressed=true] { background: #443764; color: #eee7ff; }
+html[data-theme=dark] .account-signout { color: #ffb3b3; }
+html[data-theme=dark] .account-signout:hover { background: #422c35; }
+html[data-theme=dark] .avatar { background: #38304f; color: #d2c5ff; border-color: #514469; }
+html[data-theme=dark] .account-product span { color: #d4c7ff; }
+html[data-theme=dark] .finance-surface .po-totals p, html[data-theme=dark] .finance-surface .modal-actions, html[data-theme=dark] .vendor-form-footer { border-color: #364159; }
+@media (max-width: 600px) { .account-menu { right: -4px; top: calc(100% + 12px); } }
+html[data-theme=dark] .context-bar, html[data-theme=dark] .project-tools-menu, html[data-theme=dark] .module-capabilities article, html[data-theme=dark] .formula { background: #182133; border-color: #344057; }
+html[data-theme=dark] #breadcrumbProject, html[data-theme=dark] .stat .number, html[data-theme=dark] .config-row b, html[data-theme=dark] .entry dd { color: #e0e8f7; }
+html[data-theme=dark] .table-title .muted, html[data-theme=dark] .field code { background: #30294e; color: #cfc3f5; }
+html[data-theme=dark] .tracker-table td:first-child { background: #182133; }
+html[data-theme=dark] .tracker-table th:first-child { background: #1e293d; }
+html[data-theme=dark] .nav.active .icon { filter: brightness(0) invert(1); }
+html[data-theme=dark] #financeWorkspace table th { background: #1e293d; color: #bac6db; }
+html[data-theme=dark] #financeWorkspace .panel { background: #182133; border-color: #344057; }
+html[data-theme=dark] #financeWorkspace .finance-record-table table th:last-child { background: #1e293d; }
+html[data-theme=dark] .vendor-description, html[data-theme=dark] .vendor-form-guide, html[data-theme=dark] .vendor-section-heading p, html[data-theme=dark] .vendor-form-footer p { color: #a5b0c4; }

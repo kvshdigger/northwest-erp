@@ -14,7 +14,11 @@ class ProgressWorkspaceController extends Controller
         abort_unless($request->user()->is_active, 403);
         $head = '<base href="'.e(route('admin.v2.progress-workspace.asset', ['file' => 'app.js'], false)).'">'
             .'<meta name="progress-api" content="'.e(url('/admin/v2/project-progress/api')).'">'
-            .'<meta name="csrf-token" content="'.e(csrf_token()).'">';
+            .'<meta name="csrf-token" content="'.e(csrf_token()).'">'
+            .'<meta name="workspace-account" content="'.e(json_encode([
+                'name'       => $request->user()->name,
+                'logout_url' => route('filament.admin.auth.logout'),
+            ], JSON_THROW_ON_ERROR)).'">';
         $html = str_replace('<head>', '<head>'.$head, file_get_contents(base_path('docs/v2-prototype/index.html')));
 
         return response($html)->header('Cache-Control', 'no-store')->header('X-Content-Type-Options', 'nosniff');
