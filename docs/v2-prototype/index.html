@@ -1,5 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Northwest ERP</title>
+<script>
+try {
+    const appearance = localStorage.getItem('northwest-appearance') || 'system';
+    document.documentElement.dataset.theme = appearance === 'dark' || (appearance !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+} catch (_) { document.documentElement.dataset.theme = 'light'; }
+</script>
 <link rel="stylesheet" href="theme.css"></head><body>
 <div class="app">
 <aside class="sidebar" id="sidebar" aria-label="Main navigation">
@@ -14,7 +20,14 @@
   <div class="company-context hidden" id="businessContext"><span>Company workspace</span><strong id="businessContextTitle"></strong></div>
   <div class="project-picker"><label for="projectSelect">Current project</label><select class="project" id="projectSelect"><option value="YTL RAC Fiber Optic">YTL RAC Fiber Optic</option><option value="IBC Infrastructure">IBC Infrastructure</option></select></div>
   <label class="global-search"><img class="icon" src="assets/search.svg" alt="" aria-hidden="true"><input class="input search" id="search" placeholder="Search route or date" aria-label="Search tracker"></label>
-  <div class="user"><div class="user-name"><strong>Northwest team</strong><span>Project workspace</span></div><span class="avatar" aria-label="Northwest team">NW</span></div>
+  <div class="user account-area">
+    <button class="account-trigger" id="accountTrigger" type="button" aria-expanded="false" aria-controls="accountMenu" aria-label="Open account menu"><span class="user-name"><strong data-account-name>Northwest Team</strong><span>My Account</span></span><span class="avatar" data-account-initials aria-hidden="true">NW</span></button>
+    <section class="account-menu" id="accountMenu" aria-label="Account menu" hidden>
+        <div class="account-menu-heading"><span class="account-menu-label">Appearance</span><div class="appearance-options" role="group" aria-label="Appearance"><button type="button" data-appearance="light" aria-pressed="false">Light</button><button type="button" data-appearance="dark" aria-pressed="false">Dark</button><button type="button" data-appearance="system" aria-pressed="false">System</button></div></div>
+        <div class="account-identity"><span class="account-menu-label">Signed In As</span><strong data-account-name>Northwest Team</strong><span class="account-product">Northwest ERP <span>V2</span></span></div>
+        <form id="accountLogout" method="POST"><input type="hidden" name="_token"><button class="account-signout" type="submit">Sign Out</button></form>
+    </section>
+</div>
 </header>
 <div class="context-bar" id="projectContext"><div class="breadcrumbs"><span>Projects</span><img class="icon" src="assets/chevron-right.svg" alt="" aria-hidden="true"><span id="breadcrumbProject">YTL RAC Fiber Optic</span></div></div>
 <main class="content">
@@ -38,5 +51,6 @@
 <script src="finance.js"></script>
 <script src="work-orders.js"></script>
 <script src="business.js"></script>
+<script src="account-menu.js"></script>
 <script src="app.js"></script>
 </body></html>
