@@ -182,11 +182,54 @@
                 const linkArea=host.querySelector('[data-link]');
                 const observer=new MutationObserver(()=>{const input=linkArea.querySelector('input');if(!input||linkArea.querySelector('[data-copy]'))return;linkArea.insertAdjacentHTML('beforeend','<div class="actions"><button class="btn" data-copy>Copy link</button><button class="btn primary" data-share>Share Link</button></div><p data-share-status role="status"></p>');linkArea.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(input.value);linkArea.querySelector('[data-share-status]').textContent='Link copied.';}catch(error){input.select();linkArea.querySelector('[data-share-status]').textContent='Select and copy the link above.';}};linkArea.querySelector('[data-share]').onclick=async()=>{if(navigator.share){try{await navigator.share({title:'Subcontractor registration',text:'Please register within 24 hours.',url:input.value});}catch(error){}}else linkArea.querySelector('[data-copy]').click();};});observer.observe(linkArea,{childList:true});
                 const edit = (v={}) => {
-                    const page=this.page(); page.host.querySelector('h2').textContent=v.id ? v.name : 'Register vendor / subcontractor';
-                    const fields=(keys)=>keys.map(k=>this.input(k,k.replaceAll('_',' '),v[k],k==='email'?'email':'text',k==='name')).join('');
-                    page.content.innerHTML='<form><section class="panel"><h3>General</h3><div class="formgrid">'+this.select('company_id','Company',data.companies,v.company_id||data.companies[0]?.id)+this.select('account_type','Account type',[{id:'company',name:'Company'},{id:'individual',name:'Individual'}],v.account_type||'company')+fields(['name','tax_id','company_registry','phone','mobile','email','website'])+'</div><h3>Address</h3><div class="formgrid">'+fields(['street1','street2','city','zip'])+'</div></section><section class="panel"><h3>Sales &amp; Purchases</h3><div class="formgrid">'+fields(['reference'])+'</div><h3>Internal Notes</h3><textarea class="input" name="comment" rows="4">'+esc(v.comment)+'</textarea></section><p role="alert" data-error></p><div class="actions"><button class="btn" type="button" data-cancel>Back to vendors</button><button class="btn primary">Save vendor</button></div></form>';
-                    page.content.querySelector('[data-cancel]').onclick=page.close;
-                    const form=page.content.querySelector('form'); form.onsubmit=async e=>{e.preventDefault();if(page.busy||!form.reportValidity())return;page.busy=true;try{await this.api.request('vendors'+(v.id?'/'+v.id:''),v.id?'PUT':'POST',Object.fromEntries(new FormData(form)));page.busy=false;page.close();await this.vendors(host);}catch(error){form.querySelector('[data-error]').textContent=error.message;}finally{page.busy=false;}};
+                    const page = this.page();
+                    page.host.classList.add('vendor-editor');
+                    const heading = page.host.querySelector('.heading');
+                    heading.innerHTML = '<div><p class="vendor-eyebrow">Vendors &amp; Subcontractors</p><h2>' + (v.id ? 'Edit Vendor Profile' : 'Register a Vendor or Subcontractor') + '</h2><p class="vendor-description">' + (v.id ? 'Keep business and contact details up to date.' : 'Add their business details to your company’s vendor directory.') + '</p></div><button class="btn" type="button" data-close>Back to Vendors</button>';
+                    heading.querySelector('[data-close]').onclick = page.close;
+                    const labels = {name:'Business Name',tax_id:'Tax Identification Number (TIN)',company_registry:'SSM / Registration Number',phone:'Phone Number',mobile:'Mobile Number',email:'Email Address',website:'Website',street1:'Address Line 1',street2:'Address Line 2',city:'City / State',zip:'Postcode',reference:'Vendor Reference'};
+                    const placeholders = {name:'Enter the registered business name',company_registry:'e.g. 202601012345',tax_id:'Enter the tax identification number',phone:'e.g. +60 3 1234 5678',mobile:'e.g. +60 12 345 6789',email:'e.g. accounts@company.com',website:'e.g. https://company.com',street1:'Building, unit and street name',street2:'Area or additional address details',city:'e.g. Shah Alam, Selangor',zip:'e.g. 40000',reference:'Your internal vendor code or reference'};
+                    const autocomplete = {name:'organization',phone:'tel',email:'email',website:'url',street1:'address-line1',street2:'address-line2',zip:'postal-code'};
+                    const field = key => '<label class="field" for="vendor-' + key + '"><span data-label="' + key + '">' + esc(labels[key]) + (key === 'name' ? ' <span class="vendor-required" aria-hidden="true">*</span>' : '') + '</span><input class="input" id="vendor-' + key + '" name="' + key + '" type="' + (key === 'email' ? 'email' : ['phone','mobile'].includes(key) ? 'tel' : 'text') + '" value="' + esc(v[key]) + '" placeholder="' + esc(placeholders[key]) + '" maxlength="255"' + (autocomplete[key] ? ' autocomplete="' + autocomplete[key] + '"' : '') + (key === 'name' ? ' required' : '') + '></label>';
+                    const section = (number, title, description, contents) => '<section class="vendor-section" aria-labelledby="vendor-section-' + number + '"><header class="vendor-section-heading"><span class="vendor-section-number" aria-hidden="true">' + number + '</span><div><h3 id="vendor-section-' + number + '">' + title + '</h3><p>' + description + '</p></div></header><div class="formgrid">' + contents + '</div></section>';
+                    page.content.innerHTML = '<form class="vendor-form"><p class="vendor-form-guide"><span class="vendor-required" aria-hidden="true">*</span> Required fields. You can add or update other details later.</p>'
+                        + section('01', 'Business Details', 'Choose the company this vendor belongs to and enter their registered details.', this.select('company_id','Your Company',data.companies,v.company_id||data.companies[0]?.id) + this.select('account_type','Vendor Type',[{id:'company',name:'Company'},{id:'individual',name:'Individual'}],v.account_type||'company') + field('name') + field('company_registry') + field('tax_id'))
+                        + section('02', 'Contact Details', 'Use the email address that should receive purchase orders.', field('email') + field('phone') + field('mobile') + field('website'))
+                        + section('03', 'Business Address', 'Enter the vendor’s mailing or registered business address.', field('street1') + field('street2') + field('city') + field('zip'))
+                        + section('04', 'Internal Details', 'Optional references and notes for your team.', field('reference') + '<label class="field vendor-full-width" for="vendor-comment">Internal Notes<textarea class="input" id="vendor-comment" name="comment" rows="4" maxlength="5000" placeholder="Add payment instructions, contact preferences or other notes for your team.">' + esc(['<p></p>','<p><br></p>'].includes(v.comment) ? '' : v.comment) + '</textarea></label>')
+                        + '<p class="notice hidden" role="alert" tabindex="-1" data-error></p><footer class="vendor-form-footer"><p>Your changes are saved when you select Save Vendor.</p><div class="actions"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" type="submit">Save Vendor</button></div></footer></form>';
+                    page.content.querySelector('[data-cancel]').onclick = page.close;
+                    const form = page.content.querySelector('form');
+                    const updateNameLabel = () => { form.querySelector('[data-label="name"]').innerHTML = (form.elements.account_type.value === 'individual' ? 'Full Name' : 'Business Name') + ' <span class="vendor-required" aria-hidden="true">*</span>'; form.elements.name.autocomplete = form.elements.account_type.value === 'individual' ? 'name' : 'organization'; form.elements.name.placeholder = form.elements.account_type.value === 'individual' ? 'Enter the individual’s full name' : placeholders.name; };
+                    form.elements.account_type.onchange = updateNameLabel;
+                    updateNameLabel();
+                    form.onsubmit = async e => {
+                        e.preventDefault();
+                        if (page.busy || !form.reportValidity()) return;
+                        const errorNotice = form.querySelector('[data-error]');
+                        const save = form.querySelector('[type="submit"]');
+                        const payload = Object.fromEntries(new FormData(form));
+                        errorNotice.classList.add('hidden');
+                        page.busy = true;
+                        form.inert = true;
+                        save.textContent = 'Saving…';
+                        heading.querySelector('[data-close]').disabled = true;
+                        try {
+                            await this.api.request('vendors' + (v.id ? '/' + v.id : ''), v.id ? 'PUT' : 'POST', payload);
+                            page.busy = false;
+                            page.close();
+                            await this.vendors(host);
+                        } catch (error) {
+                            errorNotice.textContent = error.message;
+                            errorNotice.classList.remove('hidden');
+                        } finally {
+                            page.busy = false;
+                            form.inert = false;
+                            save.textContent = 'Save Vendor';
+                            heading.querySelector('[data-close]').disabled = false;
+                            if (!errorNotice.classList.contains('hidden')) { errorNotice.focus(); errorNotice.scrollIntoView({block:'center',behavior:'smooth'}); }
+                        }
+                    };
                 };
                 host.querySelector('[data-new]')?.addEventListener('click',()=>edit());
                 host.querySelectorAll('[data-vendor]').forEach(b=>b.onclick=()=>edit(data.rows.find(v=>v.id==b.dataset.vendor)));
