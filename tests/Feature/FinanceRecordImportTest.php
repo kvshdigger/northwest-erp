@@ -109,3 +109,15 @@ it('creates missing service items with destination units and validates the comma
         unlink($file);
     }
 });
+
+it('can allocate a new PO number on conflict while preserving both records and the source reference', function (): void {
+    $service = app(FinanceRecordImport::class);
+    $first = financeImportFixture($this);
+    $one = $service->run($first, $this->user, $this->company->name, $this->project->name, false);
+    $second = financeImportFixture($this);
+    $second['work_order']['reference'] = 'WO-SECOND-IMPORT';
+    $two = $service->run($second, $this->user, $this->company->name, $this->project->name, false, true);
+    expect($two['purchase_order'])->not->toBe($one['purchase_order'])->and(PurchaseOrder::count())->toBe(2);
+    expect((float) PurchaseOrder::findOrFail($one['po_id'])->total_amount)->toBe(20.0);
+    expect(PurchaseOrder::findOrFail($two['po_id'])->partner_reference)->toContain($first['po']['name']);
+});

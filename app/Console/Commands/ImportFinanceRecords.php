@@ -8,7 +8,7 @@ use Webkul\Security\Models\User;
 
 class ImportFinanceRecords extends Command
 {
-    protected $signature = 'v2:import-finance-records {--actor= : Existing actor email} {--company= : Exact destination company name} {--project= : Exact destination project name} {--sha256= : Expected SHA256 of the payload} {--payload-file= : Local private payload file} {--payload-stdin : Read a base64 payload from standard input} {--apply : Commit the import; otherwise roll back the rehearsal}';
+    protected $signature = 'v2:import-finance-records {--actor= : Existing actor email} {--company= : Exact destination company name} {--project= : Exact destination project name} {--sha256= : Expected SHA256 of the payload} {--payload-file= : Local private payload file} {--payload-stdin : Read a base64 payload from standard input} {--renumber-po-on-conflict : Allocate a new PO number when the source number is already used} {--apply : Commit the import; otherwise roll back the rehearsal}';
 
     protected $description = 'Import one approved service Work Order and linked confirmed PO atomically without business side effects';
 
@@ -27,7 +27,7 @@ class ImportFinanceRecords extends Command
         }
         $payload = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         $actor = User::where('email', $this->option('actor'))->where('is_active', true)->firstOrFail();
-        $result = $importer->run($payload, $actor, (string) $this->option('company'), (string) $this->option('project'), ! $this->option('apply'));
+        $result = $importer->run($payload, $actor, (string) $this->option('company'), (string) $this->option('project'), ! $this->option('apply'), (bool) $this->option('renumber-po-on-conflict'));
         $this->info(json_encode($result, JSON_THROW_ON_ERROR));
 
         return self::SUCCESS;
