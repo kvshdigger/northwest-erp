@@ -37,3 +37,10 @@ test('previews discounted line amounts without rounding stored inputs', () => {
     assert.equal(UI.lineAmount('2','100','100'),0);
     assert.equal(UI.lineAmount('','100','10'),0);
 });
+
+test('keeps company terms when a source quotation has no terms', () => {
+    assert.equal(UI.sourceTerms('', 'Company invoice terms'), 'Company invoice terms');
+    assert.equal(UI.sourceTerms('  \n ', 'Company invoice terms'), 'Company invoice terms');
+    assert.equal(UI.sourceTerms(null, 'Company invoice terms'), 'Company invoice terms');
+    assert.equal(UI.sourceTerms('Agreed quotation terms', 'Company invoice terms'), 'Agreed quotation terms');
+});
