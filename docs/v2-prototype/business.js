@@ -22,10 +22,23 @@
         render(module) {
             const state = this.states[module], host = document.getElementById(module + 'Workspace');
             const { catalog } = state;
+            if (module === 'finance') {
+                host.classList.add('finance-surface');
+                const groups = [
+                    {title:'Projects & Purchasing',keys:['work-orders','purchase-orders','bills','vendors']},
+                    {title:'Sales & Receivables',keys:['quotations','invoices','payments']},
+                    {title:'Catalog & Settings',keys:['items','configuration']}
+                ];
+                const title = item => NorthwestFinanceUI.sections[item.key]?.title || item.title;
+                const sections = catalog.sections.filter(item => item.key !== 'company-profile');
+                host.innerHTML = '<nav class="finance-navigation" aria-label="Finance sections">' + groups.map(group => '<div class="finance-nav-group"><p>' + group.title + '</p>' + group.keys.map(key => sections.find(item=>item.key===key)).filter(Boolean).map(item=>'<button class="btn '+(item.key===state.section?'primary':'')+'" data-section="'+item.key+'" aria-pressed="'+(item.key===state.section)+'">'+escape(title(item))+'</button>').join('') + '</div>').join('') + '</nav><label class="field finance-mobile-navigation">Finance Section<select class="input" data-finance-section>' + sections.map(item=>'<option value="'+item.key+'" '+(item.key===state.section?'selected':'')+'>'+escape(title(item))+'</option>').join('') + '</select></label><section class="panel finance-workspace-panel"><div class="module-records"></div></section>';
+                host.querySelector('[data-finance-section]').onchange = event => { state.section = event.target.value; state.page=1; state.search=''; this.render(module); this.load(module); };
+            } else {
             host.innerHTML = '<div class="module-intro"><span class="scope-badge">' + (state.section === 'self-service' ? 'Private' : 'Company-wide') + '</span><p>' + (state.section === 'self-service' ? 'Your linked employee profile and own records.' : module === 'finance' ? 'Prepare a quotation, reuse its items in invoices or POs, and manage project awards in Work Orders.' : 'Records for your permitted company selection. Access follows your HR role.') + '</p></div>'
                 + '<nav class="module-tabs" aria-label="' + (module === 'finance' ? 'Finance' : 'HR') + ' sections">' + (module === 'finance' ? [...catalog.sections].sort((a,b)=>['quotations','work-orders','purchase-orders','vendors','items','invoices','bills','payments','configuration'].indexOf(a.key)-['quotations','work-orders','purchase-orders','vendors','items','invoices','bills','payments','configuration'].indexOf(b.key)) : catalog.sections).map(item => '<button class="btn ' + (item.key === state.section ? 'primary' : '') + '" data-section="' + item.key + '" aria-pressed="' + (item.key === state.section) + '">' + escape(item.title) + '</button>').join('') + '</nav>'
                 + '<section class="panel"><div class="module-records"></div></section>'
                 + (module !== 'finance' && catalog.planned.length ? '<section class="module-roadmap"><h2>' + (module === 'finance' ? 'Finance' : 'HR') + ' workflow roadmap</h2><p class="muted">Planned capabilities. These workflows are not available yet.</p><div class="module-capabilities">' + catalog.planned.map(item => '<article><span class="scope-badge planned">Planned</span><h3>' + escape(item.title) + '</h3><p>' + escape(item.description) + '</p></article>').join('') + '</div></section>' : '');
+            }
             host.querySelectorAll('[data-section]').forEach(button => { button.onclick = () => { state.section = button.dataset.section; state.page = 1; state.search = ''; this.render(module); this.load(module); }; });
         }
         async load(module) {
