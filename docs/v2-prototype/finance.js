@@ -230,20 +230,21 @@
                 }
                 if (kind === 'invoices') {
                     modal.host.classList.add('invoice-editor-page');
-                    const terms = form.elements.terms.closest('.field');
+                    const termsInput = form.elements.terms;
+                    const terms = termsInput.closest('.field');
                     const termsCard = document.createElement('section'); termsCard.className='finance-card';
                     termsCard.innerHTML='<header class="finance-card-heading"><h3>Terms and Conditions</h3><p>Terms are saved with this invoice. Document Settings changes apply to new invoices.</p></header><div class="finance-card-body"></div>';
+                    form.querySelector('[data-error]').before(termsCard);
                     termsCard.querySelector('.finance-card-body').appendChild(terms);
                     if (schema.defaults.terms?.trim()) {
                         const useDefaults = document.createElement('button');
                         useDefaults.type='button'; useDefaults.className='btn'; useDefaults.textContent='Use Company Terms';
-                        const refreshTermsAction=()=>{useDefaults.disabled=Boolean(form.elements.terms.value.trim());};
-                        useDefaults.onclick=()=>{if(form.elements.terms.value.trim())return;form.elements.terms.value=schema.defaults.terms;refreshTermsAction();};
-                        form.elements.terms.addEventListener('input',refreshTermsAction);refreshTermsAction();
+                        const refreshTermsAction=()=>{useDefaults.disabled=Boolean(termsInput.value.trim());};
+                        useDefaults.onclick=()=>{if(termsInput.value.trim())return;termsInput.value=schema.defaults.terms;refreshTermsAction();};
+                        termsInput.addEventListener('input',refreshTermsAction);refreshTermsAction();
                         termsCard.querySelector('.finance-card-body').appendChild(useDefaults);
                     }
 
-                    form.querySelector('[data-error]').before(termsCard);
                     const subtotal = form.querySelector('.po-subtotal');
                     const totals = document.createElement('div'); totals.className='po-totals';
                     subtotal.before(totals); totals.appendChild(subtotal);
