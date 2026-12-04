@@ -26,7 +26,7 @@ class NativeFinanceRequest extends FormRequest
     public function rules(): array
     {
         if (($this->is('*/confirm') || $this->is('*/cancel') || $this->is('*/email/retry'))) {
-            return ['revision' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/']];
+            return ['revision' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'], ...($this->is('*/cancel') && $this->route('kind') === 'invoices' ? ['reason' => ['required', 'string', 'min:3', 'max:1000', 'regex:/\S/']] : [])];
         }
         $edit = (bool) $this->route('record');
         $kind = $this->route('kind');

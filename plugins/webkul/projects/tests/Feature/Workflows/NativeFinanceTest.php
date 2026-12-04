@@ -210,3 +210,32 @@ it('stores an optional deposit request without changing the invoice total or pay
     $this->get($this->base.'invoices/'.$doc['id'].'/print')->assertOk()->assertSee('Deposit requested (30.00%)')->assertSee('5,637.60')->assertSee('13,154.40');
     $this->putJson($this->base.'invoices/'.$doc['id'], ['revision' => $doc['revision'], 'values' => [...$values, 'deposit_percent' => null]])->assertOk()->assertJsonPath('deposit', null)->assertJsonPath('total', '18792.0000');
 });
+
+it('cancels an unpaid posted invoice with a reason while preserving its original data', function (): void {
+    $journal = Journal::where('company_id', $this->company->id)->where('type', 'sale')->firstOrFail();
+    $account = Account::whereHas('companies', fn ($q) => $q->whereKey($this->company->id))->whereIn('account_type', Account::incomeTypes())->firstOrFail();
+    $values = [...$this->values, 'journal_id' => $journal->id, 'lines' => [[...$this->values['lines'][0], 'account_id' => $account->id]]];
+    $doc = $this->postJson($this->base.'invoices', ['request_id' => (string) Str::uuid(), 'values' => $values])->assertCreated()->json();
+    $posted = $this->postJson($this->base.'invoices/'.$doc['id'].'/confirm', ['revision' => $doc['revision']])->assertOk()->assertJsonPath('can_cancel', true)->json();
+    $url = $this->base.'invoices/'.$doc['id'].'/cancel';
+    $this->postJson($url, ['revision' => $posted['revision']])->assertUnprocessable();
+    $this->postJson($url, ['revision' => $doc['revision'], 'reason' => 'Duplicate invoice'])->assertConflict();
+    $cancelled = $this->postJson($url, ['revision' => $posted['revision'], 'reason' => 'Duplicate invoice'])->assertOk()->assertJsonPath('state', 'cancel')->assertJsonPath('can_cancel', false)->assertJsonPath('can_edit', false)->assertJsonPath('name', $doc['name'])->assertJsonPath('total', $doc['total'])->assertJsonPath('cancellation.reason', 'Duplicate invoice')->json();
+    expect(Move::findOrFail($doc['id'])->lines()->where('parent_state', 'posted')->count())->toBe(0);
+    $this->postJson($url, ['revision' => $cancelled['revision'], 'reason' => 'Repeated cancellation'])->assertUnprocessable();
+    expect(BusinessEvent::where('kind', 'finance-invoices')->where('record_id', $doc['id'])->where('action', 'cancelled')->count())->toBe(1);
+});
+
+it('blocks direct cancellation of partially paid or locked invoices', function (): void {
+    $journal = Journal::where('company_id', $this->company->id)->where('type', 'sale')->firstOrFail();
+    $account = Account::whereHas('companies', fn ($q) => $q->whereKey($this->company->id))->whereIn('account_type', Account::incomeTypes())->firstOrFail();
+    $values = [...$this->values, 'journal_id' => $journal->id, 'lines' => [[...$this->values['lines'][0], 'account_id' => $account->id]]];
+    $doc = $this->postJson($this->base.'invoices', ['request_id' => (string) Str::uuid(), 'values' => $values])->assertCreated()->json();
+    $this->postJson($this->base.'invoices/'.$doc['id'].'/confirm', ['revision' => $doc['revision']])->assertOk();
+    foreach ([['payment_state' => 'partial', 'amount_residual' => '100'], ['payment_state' => 'not_paid', 'amount_residual' => $doc['total'], 'inalterable_hash' => 'locked']] as $attributes) {
+        Move::whereKey($doc['id'])->update($attributes);
+        $detail = $this->getJson($this->base.'invoices/'.$doc['id'])->assertOk()->assertJsonPath('can_cancel', false)->json();
+        $this->postJson($this->base.'invoices/'.$doc['id'].'/cancel', ['revision' => $detail['revision'], 'reason' => 'Must be blocked'])->assertUnprocessable();
+    }
+    expect(Move::findOrFail($doc['id'])->getRawOriginal('state'))->toBe('posted');
+});
