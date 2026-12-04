@@ -183,3 +183,16 @@ it('reports missing settlement accounts without saving a partial draft and allow
     ['invoices', 'sale', 'asset_receivable', 'property_account_receivable_id', 'Accounts Receivable'],
     ['bills', 'purchase', 'liability_payable', 'property_account_payable_id', 'Accounts Payable'],
 ]);
+
+it('provides invoice PDF download and a nonce-protected print button', function (): void {
+    $journal = Journal::query()->where('company_id', $this->company->id)->where('type', 'sale')->firstOrFail();
+    $account = Account::query()->whereHas('companies', fn ($q) => $q->whereKey($this->company->id))->whereIn('account_type', Account::incomeTypes())->firstOrFail();
+    $values = [...$this->values, 'journal_id' => $journal->id, 'lines' => [[...$this->values['lines'][0], 'account_id' => $account->id]]];
+    $doc = $this->postJson($this->base.'invoices', ['request_id' => (string) Str::uuid(), 'values' => $values])->assertCreated()->json();
+    $print = $this->get($this->base.'invoices/'.$doc['id'].'/print')->assertOk()->assertSee('Download PDF')->assertSee('id="print-document"', false);
+    preg_match('/<script nonce="([A-Za-z0-9]+)">/', $print->getContent(), $matches);
+    expect($matches[1] ?? null)->not->toBeNull();
+    expect($print->headers->get('Content-Security-Policy'))->toContain("script-src 'nonce-".$matches[1]."'");
+    $pdf = $this->get($this->base.'invoices/'.$doc['id'].'/print?download=1')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect($pdf->headers->get('Content-Disposition'))->toContain('attachment;')->and($pdf->getContent())->toStartWith('%PDF-');
+});

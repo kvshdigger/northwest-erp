@@ -125,9 +125,15 @@ class NativeFinanceController extends Controller
             $row->loadMissing('lines.product');
         }
 
-        if ($request->boolean('download') && $kind === 'purchase-orders') {
+        if ($request->boolean('download') && in_array($kind, ['purchase-orders', 'invoices'], true)) {
             $pdf = Pdf::loadView('finance.document', ['document' => $document, 'branding' => $branding, 'partner' => $row->partner, 'row' => $row, 'pdf' => true])->setPaper('a4')->setOption('isRemoteEnabled', false);
             $safe = fn (string $value): string => trim(preg_replace('/[^A-Za-z0-9-]+/', '-', Str::ascii($value)), '-');
+            if ($kind === 'invoices') {
+                $filename = $safe($document['name']).'_'.$safe($row->partner?->name ?? 'Customer').'.pdf';
+
+                return $pdf->download($filename)->header('Cache-Control', 'private, no-store');
+            }
+
             $chainage = fn ($value): string => str_contains((string) $value, '.') ? rtrim(rtrim((string) $value, '0'), '.') : (string) $value;
             $scopes = [];
             foreach (WorkOrderAllocation::query()->with('version')->where('order_id', $record)->orderBy('id')->get() as $allocation) {
@@ -144,7 +150,9 @@ class NativeFinanceController extends Controller
             return $pdf->download($filename)->header('Cache-Control', 'private, no-store');
         }
 
-        return response()->view('finance.document', ['document' => $document, 'branding' => $branding, 'partner' => $row->partner, 'row' => $row])->header('Cache-Control', 'private, no-store')->header('Content-Security-Policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'")->header('X-Content-Type-Options', 'nosniff');
+        $printNonce = Str::random(32);
+
+        return response()->view('finance.document', ['printNonce' => $printNonce, 'document' => $document, 'branding' => $branding, 'partner' => $row->partner, 'row' => $row])->header('Cache-Control', 'private, no-store')->header('Content-Security-Policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'nonce-{$printNonce}'; frame-ancestors 'none'")->header('X-Content-Type-Options', 'nosniff');
     }
 
     private function databaseError(QueryException $error): never
