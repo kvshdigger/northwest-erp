@@ -197,6 +197,39 @@ it('provides invoice PDF download and a nonce-protected print button', function 
     expect($pdf->headers->get('Content-Disposition'))->toContain('attachment;')->and($pdf->getContent())->toStartWith('%PDF-');
 });
 
+it('fits a standard invoice with deposit, bank details and seven terms on one A4 page', function (): void {
+    $journal = Journal::where('company_id', $this->company->id)->where('type', 'sale')->firstOrFail();
+    $account = Account::whereHas('companies', fn ($q) => $q->whereKey($this->company->id))->whereIn('account_type', Account::incomeTypes())->firstOrFail();
+    $this->partner->update(['name' => 'JAXER SDN BHD', 'street1' => 'NO 2-2, JALAN PEGAGA F U12/F,', 'city' => 'SHAH ALAM, SELANGOR', 'zip' => '40170']);
+    $terms = implode("\n", [
+        '1. Payment shall be based on actual work completed and verified progress claims.',
+        '2. Payment shall be made within ten (10) days from the invoice issuance date.',
+        '3. All invoices shall be supported by relevant progress reports and photographic evidence of completed works.',
+        '4. Any invoice discrepancies shall be notified in writing within seven (7) days from the invoice date.',
+        '5. Any additional works outside the agreed scope shall be invoiced separately upon mutual agreement.',
+        "6. All payments shall be made via bank transfer to the company's designated bank account.",
+        '7. All amounts are in Malaysian Ringgit (MYR). Applicable taxes, if any, shall be charged accordingly.',
+    ]);
+    $config = $this->getJson($this->base.'configuration')->assertOk()->json();
+    $settings = [...collect($config['settings'])->except(['logo_data', 'po_preview', 'invoice_preview'])->all(), 'display_name' => 'NORTHWEST SIGNALWORKS', 'address' => "N27, BLOK N,\nFLAT TAMAN DATO AHMAD RAZALI\n68000 AMPANG, SELANGOR", 'registration_number' => 'AS0516372-K', 'bank_details' => "Northwest Signalworks\n5640 7077 7612\nMaybank"];
+    $this->post($this->base.'configuration', ['company_id' => $this->company->id, 'revision' => 0, 'settings' => $settings, 'logo' => new UploadedFile(public_path('images/northwest-logo.png'), 'northwest-logo.png', 'image/png', null, true)], ['Accept' => 'application/json'])->assertOk();
+    $values = [...$this->values, 'deposit_percent' => '50.00', 'terms' => $terms, 'reference' => 'PO-00011/MAKMAL IT, KOMPLEKS LOGISTIK, ALOR AKAR, KUANTAN, PAHANG', 'journal_id' => $journal->id, 'lines' => [[...$this->values['lines'][0], 'description' => 'TO SUPPLY AND INSTALL FIBER INFRASTRUCTURE, INCLUDING FIBRE OPTIC CABLES AND ALL RELATED ACCESSORIES', 'quantity' => '1', 'unit_price' => '25816.00', 'discount' => '0', 'account_id' => $account->id]]];
+    $doc = $this->postJson($this->base.'invoices', ['request_id' => (string) Str::uuid(), 'values' => $values])->assertCreated()->json();
+    $this->get($this->base.'invoices/'.$doc['id'].'/print')->assertOk()->assertSee('Bank Details')->assertSee('Balance after deposit')->assertSee('7. All amounts');
+    $pdf = $this->get($this->base.'invoices/'.$doc['id'].'/print?download=1')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect(preg_match_all('~/Type\s*/Page\b~', $pdf->getContent()))->toBe(1);
+    if ($output = getenv('INVOICE_LAYOUT_QA_PDF')) {
+        file_put_contents($output, $pdf->getContent());
+    }
+    $longValues = [...$values, 'lines' => array_fill(0, 35, $values['lines'][0])];
+    $longDoc = $this->postJson($this->base.'invoices', ['request_id' => (string) Str::uuid(), 'values' => $longValues])->assertCreated()->json();
+    $longPdf = $this->get($this->base.'invoices/'.$longDoc['id'].'/print?download=1')->assertOk();
+    expect(preg_match_all('~/Type\s*/Page\b~', $longPdf->getContent()))->toBeGreaterThan(1);
+    if ($output) {
+        file_put_contents(str_replace('.pdf', '-long.pdf', $output), $longPdf->getContent());
+    }
+});
+
 it('stores an optional deposit request without changing the invoice total or payment state', function (): void {
     $journal = Journal::query()->where('company_id', $this->company->id)->where('type', 'sale')->firstOrFail();
     $account = Account::query()->whereHas('companies', fn ($q) => $q->whereKey($this->company->id))->whereIn('account_type', Account::incomeTypes())->firstOrFail();

@@ -5,11 +5,39 @@
 @if ($pdf ?? false)
 body{background:white}.paper{margin:0;padding:0;max-width:none}header{display:block}header>div{margin-bottom:15px}.meta{display:block}.meta>div{margin-bottom:12px}.totals{width:300px}.totals div{display:block}.totals div span:last-child{float:right}table{font-size:10px}th,td{padding:7px 5px}p{white-space:pre-line}
 @endif
+
+/* Use table layout for consistent browser and PDF rendering. */
+.invoice-paper{font-size:12px;line-height:1.4}
+.invoice-paper header{display:block;padding-bottom:14px;page-break-inside:avoid}
+.invoice-paper h1{font-size:19px;margin:4px 0 8px}
+.invoice-paper h2{font-size:20px;margin:0 0 8px}
+.invoice-paper p{margin:6px 0;line-height:1.4;white-space:pre-line}
+.invoice-paper .logo{max-width:150px;max-height:48px;margin-bottom:8px}
+.invoice-parties{table-layout:fixed;margin:18px 0}
+.invoice-parties td{width:50%;border:0;padding:0 16px 0 0;font-size:12px}
+.invoice-parties td:last-child{padding:0 0 0 16px}
+.invoice-paper .invoice-summary{table-layout:fixed;margin:18px 0 20px;page-break-inside:avoid;break-inside:avoid}
+.invoice-summary>tbody>tr>td{border:0;padding:0;vertical-align:top}
+.invoice-summary .payment-column{width:53%;padding-right:28px}
+.invoice-summary .amount-column{width:47%}
+.invoice-paper .summary-amounts{font-size:12px}
+.invoice-paper .summary-amounts td{padding:5px 0;border:0}
+.invoice-paper .summary-amounts .total td{border-top:2px solid #4438a8;font-weight:bold;padding-top:7px}
+.invoice-paper .summary-amounts .deposit-start td{padding-top:12px}
+.invoice-paper .payment-details{padding:12px;border:1px solid #ddd;background:#fafafe;page-break-inside:avoid;break-inside:avoid}
+.invoice-paper .payment-details p{margin-bottom:0}
+.invoice-paper .invoice-terms{font-size:10px;line-height:1.4;margin-top:16px}
+.invoice-paper .invoice-terms strong{display:block;margin-bottom:6px;font-size:11px;page-break-after:avoid}
+.invoice-paper footer{margin-top:18px;padding-top:9px;font-size:9px;page-break-inside:avoid;break-inside:avoid}
+.invoice-paper .document-header p{margin:5px 0}
+@media print{.invoice-paper{font-size:12px}.invoice-paper .invoice-parties{display:table}}
 </style></head><body>
-@unless ($pdf ?? false)<div class="toolbar">@if (in_array($document['kind'], ['purchase-orders', 'invoices']))<a class="download" href="{{ request()->url() }}?download=1">Download PDF</a>@endif <button type="button" class="download print-button" id="print-document">Print</button><script nonce="{{ $printNonce ?? '' }}">document.getElementById('print-document').addEventListener('click',function(){window.print();});</script><p>Private document · Use your browser’s Print / Save as PDF.</p></div>@endunless<main class="paper"><header><table class="document-header"><tr><td class="company-heading"><div>@if ($branding['logo_data'] ?? null)<img class="logo" src="{{ $branding['logo_data'] }}" alt="Company logo">@endif<h1>{{ $branding['display_name'] }}</h1><p>{{ $branding['address'] }}</p><p>{{ $branding['registration_number'] ? 'Registration: '.preg_replace('/\p{Cf}/u', '', $branding['registration_number']) : '' }}<br>{{ $branding['tax_number'] ? 'Tax: '.$branding['tax_number'] : '' }}<br>{{ $branding['email'] }} {{ $branding['phone'] }}</p></div></td><td class="order-heading"><div><h2>{{ $document['title'] }}</h2><strong>{{ $document['name'] }}</strong><p class="{{ in_array($document['state'], ['draft','sent','to approve']) ? 'draft' : '' }}">Status: {{ $document['kind'] === 'purchase-orders' && $document['state'] === 'purchase' ? 'Confirmed' : $document['state'] }}</p></div></td></tr></table></header>
+@unless ($pdf ?? false)<div class="toolbar">@if (in_array($document['kind'], ['purchase-orders', 'invoices']))<a class="download" href="{{ request()->url() }}?download=1">Download PDF</a>@endif <button type="button" class="download print-button" id="print-document">Print</button><script nonce="{{ $printNonce ?? '' }}">document.getElementById('print-document').addEventListener('click',function(){window.print();});</script><p>Private document · Use your browser’s Print / Save as PDF.</p></div>@endunless<main class="paper {{ $document['kind'] === 'invoices' ? 'invoice-paper' : '' }}"><header><table class="document-header"><tr><td class="company-heading"><div>@if ($branding['logo_data'] ?? null)<img class="logo" src="{{ $branding['logo_data'] }}" alt="Company logo">@endif<h1>{{ $branding['display_name'] }}</h1><p>{{ $branding['address'] }}</p><p>{{ $branding['registration_number'] ? 'Registration: '.preg_replace('/\p{Cf}/u', '', $branding['registration_number']) : '' }}<br>{{ $branding['tax_number'] ? 'Tax: '.$branding['tax_number'] : '' }}<br>{{ $branding['email'] }} {{ $branding['phone'] }}</p></div></td><td class="order-heading"><div><h2>{{ $document['title'] }}</h2><strong>{{ $document['name'] }}</strong><p class="{{ in_array($document['state'], ['draft','sent','to approve']) ? 'draft' : '' }}">Status: {{ $document['kind'] === 'purchase-orders' && $document['state'] === 'purchase' ? 'Confirmed' : $document['state'] }}</p></div></td></tr></table></header>
 @if ($document['work_order'])<p><strong>Source Work Order:</strong> {{ $document['work_order']['reference'] }} · version {{ implode(', ', $document['work_order']['versions']) }}</p>@endif
 @if (($pdf ?? false) && $document['kind'] === 'purchase-orders')
 <table class="po-parties"><tr><td><strong>Subcontractor / Company</strong><p>{{ $partner?->name }}<br>{{ $partner?->street1 }}<br>{{ $partner?->city }} {{ $partner?->zip }}</p></td><td><p>Date: {{ $document['values']['date'] }}<br>Reference: {{ $document['values']['reference'] ?: '—' }}</p></td></tr><tr><td colspan="2">@php($routes = collect($document['values']['lines'])->pluck('work_order_route')->filter()->map(fn ($label) => explode(' · CH ', $label)[0])->unique()->values())<strong>Route</strong><p>{{ $routes->isNotEmpty() ? $routes->implode(', ') : '—' }}</p></td></tr></table>
+@elseif ($document['kind'] === 'invoices')
+<table class="invoice-parties"><tr><td><strong>Bill To</strong><p>{{ $partner?->name }}<br>{{ $partner?->street1 }}<br>{{ $partner?->city }} {{ $partner?->zip }}</p></td><td><p>Date: {{ $document['values']['date'] }}<br>Due date: {{ $document['values']['due_date'] ?: '—' }}<br>Reference: {{ $document['values']['reference'] ?: '—' }}<br>Currency: {{ $document['currency'] }}</p></td></tr></table>
 @else
 <div class="meta"><div><strong>{{ in_array($document['kind'], ['invoices', 'quotations']) ? 'Customer' : ($document['kind'] === 'purchase-orders' ? 'Subcontractor / Company' : 'Vendor') }}</strong><p>{{ $partner?->name }}<br>{{ $partner?->street1 }}<br>{{ $partner?->city }} {{ $partner?->zip }}</p>@if ($document['kind'] === 'purchase-orders')
 @php($routes = collect($document['values']['lines'])->pluck('work_order_route')->filter()->map(fn ($label) => explode(' · CH ', $label)[0])->unique()->values())
@@ -17,8 +45,12 @@ body{background:white}.paper{margin:0;padding:0;max-width:none}header{display:bl
 @endif</div><div><p>Date: {{ $document['values']['date'] }}<br>{{ $document['kind'] === 'purchase-orders' ? 'Expected arrival' : ($document['kind'] === 'quotations' ? 'Valid until' : 'Due date') }}: {{ $document['values']['due_date'] ?: '—' }}<br>Reference: {{ $document['values']['reference'] ?: '—' }}<br>Currency: {{ $document['currency'] }}</p></div></div>
 @endif
 <table><thead><tr><th>{{ $document['kind'] === 'purchase-orders' ? 'Item' : 'Item / description' }}</th><th class="number">Quantity</th><th class="number">Unit price</th>@if ($document['kind'] !== 'purchase-orders')<th class="number">Discount %</th>@endif<th class="number">Amount</th></tr></thead><tbody>@foreach ((in_array($document['kind'], ['purchase-orders', 'quotations']) ? $row->lines : $row->invoiceLines) as $index => $line)<tr><td>@if ($document['kind'] === 'purchase-orders'){{ $line->product?->name ?? 'Item unavailable' }}@else{{ $line->name }}@endif@if (! ($document['kind'] === 'purchase-orders') && ($document['values']['lines'][$index]['work_order_route'] ?? null))<br><small>{{ $document['values']['lines'][$index]['work_order_route'] }}</small>@endif</td><td class="number">{{ $document['kind'] === 'purchase-orders' ? $line->product_qty : ($document['kind'] === 'quotations' ? $line->product_uom_qty : $line->quantity) }}</td><td class="number">{{ number_format($line->price_unit, $precision) }}</td>@if ($document['kind'] !== 'purchase-orders')<td class="number">{{ number_format($line->discount, 2) }}</td>@endif<td class="number">{{ number_format($line->price_subtotal, $precision) }}</td></tr>@endforeach</tbody></table>
+@if ($document['kind'] === 'invoices')
+<table class="invoice-summary"><tr><td class="payment-column">@if ($branding['bank_details'])<div class="payment-details"><strong>Bank Details</strong><p>{{ $branding['bank_details'] }}</p></div>@endif</td><td class="amount-column"><table class="summary-amounts"><tr><td>Subtotal</td><td class="number">{{ number_format($row->amount_untaxed, $precision) }}</td></tr><tr><td>Tax</td><td class="number">{{ number_format($row->amount_tax, $precision) }}</td></tr><tr class="total"><td>Total {{ $document['currency'] }}</td><td class="number">{{ number_format($document['total'], $precision) }}</td></tr>@if ($document['deposit'] ?? null)<tr class="deposit-start"><td>Deposit requested ({{ number_format($document['deposit']['percent'], 2) }}%)</td><td class="number">{{ number_format($document['deposit']['amount'], $precision) }}</td></tr><tr><td>Balance after deposit</td><td class="number">{{ number_format($document['deposit']['remaining'], $precision) }}</td></tr>@endif</table></td></tr></table>
+@else
 <div class="totals"><div><span>Subtotal</span><span>{{ number_format($document['kind'] === 'purchase-orders' ? $row->untaxed_amount : $row->amount_untaxed, $precision) }}</span></div><div><span>Tax</span><span>{{ number_format($document['kind'] === 'purchase-orders' ? $row->tax_amount : $row->amount_tax, $precision) }}</span></div><div class="total"><span>Total {{ $document['currency'] }}</span><span>{{ number_format($document['total'], $precision) }}</span></div></div>
 @if ($document['deposit'] ?? null)<div class="totals"><div><span>Deposit requested ({{ number_format($document['deposit']['percent'], 2) }}%)</span><span>{{ number_format($document['deposit']['amount'], $precision) }}</span></div><div><span>Balance after deposit</span><span>{{ number_format($document['deposit']['remaining'], $precision) }}</span></div></div>@endif
-@if ($document['values']['terms'])<strong>Terms and conditions</strong><p>{{ $document['values']['terms'] }}</p>@endif
-@if ($document['kind'] === 'invoices' && $branding['bank_details'])<strong>Payment details</strong><p>{{ $branding['bank_details'] }}</p>@endif
+@endif
+@if ($document['values']['terms'])<section class="{{ $document['kind'] === 'invoices' ? 'invoice-terms' : '' }}"><strong>Terms and conditions</strong><p>{{ $document['values']['terms'] }}</p></section>@endif
+
 <footer><p>{{ $branding['footer'] }}</p>Document configuration version {{ $branding['revision'] }} · Printed document does not confirm payment.</footer></main></body></html>
