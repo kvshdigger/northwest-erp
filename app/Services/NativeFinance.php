@@ -160,7 +160,16 @@ class NativeFinance
             $values['lines'] = $lines->map(fn ($line) => [...($po ? ['expected_arrival' => substr((string) $line->getRawOriginal('planned_at'), 0, 10), 'work_order_line_key' => $allocations->get($line->id)?->source_key, 'work_order_route' => app(WorkOrderPurchasing::class)->sourceLabel($allocations->get($line->id))] : []), 'quotation_line_id' => $quote ? $line->id : $sources->get($line->id)?->quotation_line_id, 'source_quotation' => $sources->get($line->id)?->snapshot['reference'] ?? null, 'item_id' => $line->product_id, 'description' => $line->name, 'quantity' => (string) $line->{$po ? 'product_qty' : ($quote ? 'product_uom_qty' : 'quantity')}, 'unit_price' => (string) $line->{$po ? 'price_unit' : 'price_unit'}, 'discount' => (string) ($line->discount ?? 0), 'account_id' => $line->account_id, 'tax_ids' => $line->taxes->pluck('id')->all()])->all();
         }
 
-        return ['id' => $row->id, 'kind' => $kind, 'title' => self::TITLES[$kind], 'name' => $row->name, 'state' => $kind === 'items' ? 'Active' : $this->state($row), 'values' => $values, 'work_order' => $po && $row->work_order_id ? ['reference' => WorkOrder::findOrFail($row->work_order_id)->reference, 'versions' => $allocations->pluck('version.number')->unique()->values()->all()] : null, 'revision' => $this->revision($row), 'can_edit' => $this->editable($user, $kind, $row), 'can_confirm' => $this->canConfirm($user, $kind, $row), 'total' => (string) ($row->{$po ? 'total_amount' : ($kind === 'payments' ? 'amount' : 'amount_total')} ?? ''), 'currency' => $row->currency?->name, 'can_cancel' => $this->canCancel($user, $kind, $row), 'can_print' => ! in_array($kind, ['items', 'payments'], true), 'can_convert' => $quote && in_array($this->state($row), ['draft', 'sent', 'sale'], true), 'linked_documents' => $quote ? $this->quotationDocuments($user, $row->id) : [], 'email_delivery' => $emailDelivery, 'can_retry_email' => $po && $emailDelivery && ! in_array($emailDelivery['status'], ['sent', 'sending'], true) && $user->can('update', $row) && in_array($this->state($row), ['purchase', 'done'], true)];
+        $deposit = null;
+        if ($kind === 'invoices') {
+            $values['deposit_percent'] = $row->v2_deposit_percent;
+            if ($row->v2_deposit_percent !== null) {
+                $amount = $row->currency->round((float) $row->amount_total * (float) $row->v2_deposit_percent / 100);
+                $deposit = ['percent' => $row->v2_deposit_percent, 'amount' => $amount, 'remaining' => $row->currency->round((float) $row->amount_total - $amount)];
+            }
+        }
+
+        return ['deposit' => $deposit, 'id' => $row->id, 'kind' => $kind, 'title' => self::TITLES[$kind], 'name' => $row->name, 'state' => $kind === 'items' ? 'Active' : $this->state($row), 'values' => $values, 'work_order' => $po && $row->work_order_id ? ['reference' => WorkOrder::findOrFail($row->work_order_id)->reference, 'versions' => $allocations->pluck('version.number')->unique()->values()->all()] : null, 'revision' => $this->revision($row), 'can_edit' => $this->editable($user, $kind, $row), 'can_confirm' => $this->canConfirm($user, $kind, $row), 'total' => (string) ($row->{$po ? 'total_amount' : ($kind === 'payments' ? 'amount' : 'amount_total')} ?? ''), 'currency' => $row->currency?->name, 'can_cancel' => $this->canCancel($user, $kind, $row), 'can_print' => ! in_array($kind, ['items', 'payments'], true), 'can_convert' => $quote && in_array($this->state($row), ['draft', 'sent', 'sale'], true), 'linked_documents' => $quote ? $this->quotationDocuments($user, $row->id) : [], 'email_delivery' => $emailDelivery, 'can_retry_email' => $po && $emailDelivery && ! in_array($emailDelivery['status'], ['sent', 'sending'], true) && $user->can('update', $row) && in_array($this->state($row), ['purchase', 'done'], true)];
     }
 
     public function revision(Model $row): string
@@ -241,6 +250,9 @@ class NativeFinance
                     if (! $id) {
                         $values += ['state' => 'draft', 'name' => $kind === 'invoices' ? app(FinanceDocuments::class)->next($company, 'invoice', $data['date']) : null];
                     }
+                }
+                if ($kind === 'invoices') {
+                    $values['v2_deposit_percent'] = $data['deposit_percent'] ?? null;
                 }
                 $row->fill($values);
             }

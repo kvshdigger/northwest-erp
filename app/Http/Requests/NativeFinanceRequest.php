@@ -55,6 +55,10 @@ class NativeFinanceRequest extends FormRequest
                 $rules += ['values.amount' => ['required', 'numeric', 'gt:0', 'max:99999999', 'decimal:0,4'], 'values.payment_method_line_id' => ['required', 'integer', 'min:1']];
             } else {
                 $fields .= ',due_date,terms,lines';
+                if ($kind === 'invoices') {
+                    $fields .= ',deposit_percent';
+                    $rules['values.deposit_percent'] = ['nullable', 'numeric', 'gt:0', 'max:100', 'decimal:0,2'];
+                }
                 if ($kind === 'purchase-orders') {
                     $fields .= ',work_order_id,work_order_version_id';
                     $rules['values.work_order_version_id'] = ['required_with:values.work_order_id', 'nullable', 'integer', 'min:1'];

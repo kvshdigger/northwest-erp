@@ -786,3 +786,7 @@ html[data-theme=dark] .vendor-description, html[data-theme=dark] .vendor-form-gu
 [data-theme=dark] .hr-nav-group,[data-theme=dark] .hr-process,[data-theme=dark] .hr-salary-link{background:#171d2b;border-color:#343d50}[data-theme=dark] .hr-editor-dialog .hr-section,[data-theme=dark] .hr-editor-dialog .modal-actions{border-color:#343d50}
 @media(max-width:1100px){.hr-navigation{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.hr-navigation{display:none}.hr-mobile-navigation{display:flex;margin:20px 0}.hr-workspace-panel{padding:18px}.hr-process{grid-template-columns:1fr;padding:16px}.hr-editor-dialog{width:calc(100vw - 20px)}.hr-editor-dialog .hr-section{padding:16px}.hr-form-section .formgrid{gap:18px}.hr-surface .heading{flex-direction:column}.hr-surface .heading>.btn{width:100%}.hr-editor-dialog .modal-actions{flex-wrap:wrap}.hr-editor-dialog .modal-actions .btn{flex:1}}
+
+.invoice-deposit{margin-top:18px;padding-top:18px;border-top:1px solid var(--line,#e2e5ef)}
+.invoice-deposit-toggle{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:650;cursor:pointer}.invoice-deposit-toggle input{width:18px;height:18px;accent-color:#5141df}
+.invoice-deposit [data-deposit-fields]{padding-top:16px}.invoice-percent-input{position:relative;max-width:180px}.invoice-percent-input input{padding-right:38px!important}.invoice-percent-input>span{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted,#647089)}.invoice-deposit small{display:block;font-size:12px;line-height:1.5;color:var(--muted,#647089)}
