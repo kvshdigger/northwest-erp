@@ -196,3 +196,17 @@ it('provides invoice PDF download and a nonce-protected print button', function 
     $pdf = $this->get($this->base.'invoices/'.$doc['id'].'/print?download=1')->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect($pdf->headers->get('Content-Disposition'))->toContain('attachment;')->and($pdf->getContent())->toStartWith('%PDF-');
 });
+
+it('stores an optional deposit request without changing the invoice total or payment state', function (): void {
+    $journal = Journal::query()->where('company_id', $this->company->id)->where('type', 'sale')->firstOrFail();
+    $account = Account::query()->whereHas('companies', fn ($q) => $q->whereKey($this->company->id))->whereIn('account_type', Account::incomeTypes())->firstOrFail();
+    $values = [...$this->values, 'deposit_percent' => '30.00', 'journal_id' => $journal->id, 'lines' => [[...$this->values['lines'][0], 'quantity' => '1', 'unit_price' => '18792.00', 'discount' => '0', 'account_id' => $account->id]]];
+    foreach (['0', '-1', '100.01', '12.345'] as $invalid) {
+        $this->postJson($this->base.'invoices', ['request_id' => (string) Str::uuid(), 'values' => [...$values, 'deposit_percent' => $invalid]])->assertUnprocessable()->assertJsonValidationErrors('values.deposit_percent');
+    }
+    $payload = ['request_id' => (string) Str::uuid(), 'values' => $values];
+    $doc = $this->postJson($this->base.'invoices', $payload)->assertCreated()->assertJsonPath('values.deposit_percent', '30.00')->assertJsonPath('deposit.amount', 5637.6)->assertJsonPath('deposit.remaining', 13154.4)->assertJsonPath('total', '18792.0000')->assertJsonPath('state', 'draft')->json();
+    $this->postJson($this->base.'invoices', $payload)->assertCreated()->assertJsonPath('id', $doc['id']);
+    $this->get($this->base.'invoices/'.$doc['id'].'/print')->assertOk()->assertSee('Deposit requested (30.00%)')->assertSee('5,637.60')->assertSee('13,154.40');
+    $this->putJson($this->base.'invoices/'.$doc['id'], ['revision' => $doc['revision'], 'values' => [...$values, 'deposit_percent' => null]])->assertOk()->assertJsonPath('deposit', null)->assertJsonPath('total', '18792.0000');
+});

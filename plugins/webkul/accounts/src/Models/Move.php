@@ -57,6 +57,7 @@ class Move extends Model implements Sortable
     }
 
     protected $fillable = [
+        'v2_deposit_percent',
         'sort',
         'journal_id',
         'company_id',
@@ -149,6 +150,7 @@ class Move extends Model implements Sortable
     }
 
     protected $casts = [
+        'v2_deposit_percent'                => 'decimal:2',
         'checked'                           => 'boolean',
         'invoice_date_due'                  => 'date',
         'amount_tax'                        => 'decimal:4',
