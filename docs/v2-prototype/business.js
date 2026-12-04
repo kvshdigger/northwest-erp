@@ -51,6 +51,7 @@
                 host.innerHTML = '<h2>' + escape(item.title) + '</h2><p class="muted">' + escape(item.description) + '</p><div class="module-empty"><h3>' + (item.state === 'restricted' ? 'Access required' : 'Module not installed') + '</h3><p>' + (item.state === 'restricted' ? 'Ask your ERP administrator for the appropriate role. Project membership does not grant access to finance or employee records.' : 'An administrator must install this ERP module in the configured environment before records can be shown.') + '</p></div>';
                 return;
             }
+            if (module === 'finance' && state.section === 'invoices') { location.assign('/admin/v2/invoices'); return; }
             if (module === 'finance' && state.section === 'vendors') {
                 await this.finance.vendors(host); return;
             }

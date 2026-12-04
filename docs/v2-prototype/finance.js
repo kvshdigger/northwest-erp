@@ -89,6 +89,7 @@
             host.scrollIntoView(); return state;
         }
         async open(kind, id, reload, editing = !id, companyId = null, source = null) {
+            if (kind === 'invoices' && id && !editing) { location.assign('/admin/v2/invoices/' + id); return; }
             const modal = editing ? this.page(kind) : this.dialog('Loading Finance Document…');
             try {
                 const row = id ? await this.api.request('finance/' + kind + '/' + id) : null;

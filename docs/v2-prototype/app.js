@@ -529,7 +529,15 @@
         el('search').placeholder = 'Search this tracker page';
         el('mobileSearch').placeholder = 'Search this tracker page';
         el('team').value = '';
-        navigate('tracker');
+        const requested = new URLSearchParams(location.search);
+        const initialModule = requested.get('module');
+        const invoice = requested.get('invoice');
+        navigate(invoice ? 'tracker' : ['dashboard','projects','tracker','finance','people'].includes(initialModule) ? initialModule : 'tracker');
+        if (invoice === 'new' || /^[1-9][0-9]*$/.test(invoice || '')) {
+            await business.open('finance');
+            navigate('finance');
+            await business.finance.open('invoices', invoice === 'new' ? null : Number(invoice), async () => {}, true);
+        }
         applyCapabilities();
         el('refreshWorkspace').onclick = () => loadWorkspace();
         el('previousPage').onclick = () => loadWorkspace(trackerMeta.page - 1);
