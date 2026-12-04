@@ -95,8 +95,10 @@ class NativeFinanceController extends Controller
 
     public function cancel(NativeFinanceRequest $request, string $kind, int $record): JsonResponse
     {
-        abort_unless($kind === 'purchase-orders', 404);
-        $row = $this->finance->cancel($request->user(), $record, $request->validated('revision'));
+        abort_unless(in_array($kind, ['purchase-orders', 'invoices'], true), 404);
+        $row = $kind === 'invoices'
+            ? $this->finance->cancelInvoice($request->user(), $record, $request->validated('revision'), trim($request->validated('reason')))
+            : $this->finance->cancel($request->user(), $record, $request->validated('revision'));
 
         return response()->json($this->finance->detail($request->user(), $kind, $row))->header('Cache-Control', 'no-store');
     }

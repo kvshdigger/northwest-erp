@@ -128,7 +128,22 @@ class NativeFinance
 
     public function canCancel(User $user, string $kind, Model $row): bool
     {
-        return $kind === 'purchase-orders' && $row->company_id && $user->can('update', $row) && in_array($this->state($row), ['draft', 'sent', 'to_approve'], true);
+        if (! $row->company_id || ! $user->can('update', $row)) {
+            return false;
+        }
+        if ($kind === 'purchase-orders') {
+            return in_array($this->state($row), ['draft', 'sent', 'to_approve'], true);
+        }
+        if ($kind !== 'invoices' || $this->state($row) !== 'posted') {
+            return false;
+        }
+
+        return $row->getRawOriginal('payment_state') === 'not_paid'
+            && ! $row->inalterable_hash && ! $row->secure_sequence_number && ! $row->journal?->restrict_mode_hash_table
+            && ! $row->matchedPayments()->exists()
+            && ! $row->lines()->where(fn ($query) => $query->whereHas('matchedDebits')->orWhereHas('matchedCredits'))->exists()
+            && ! $row->newQuery()->where('reversed_entry_id', $row->id)->whereIn('state', ['draft', 'posted'])->exists()
+            && $row->currency->isZero((float) $row->amount_total - (float) $row->amount_residual);
     }
 
     public function detail(User $user, string $kind, Model $row): array
@@ -169,7 +184,7 @@ class NativeFinance
             }
         }
 
-        return ['deposit' => $deposit, 'id' => $row->id, 'kind' => $kind, 'title' => self::TITLES[$kind], 'name' => $row->name, 'state' => $kind === 'items' ? 'Active' : $this->state($row), 'values' => $values, 'work_order' => $po && $row->work_order_id ? ['reference' => WorkOrder::findOrFail($row->work_order_id)->reference, 'versions' => $allocations->pluck('version.number')->unique()->values()->all()] : null, 'revision' => $this->revision($row), 'can_edit' => $this->editable($user, $kind, $row), 'can_confirm' => $this->canConfirm($user, $kind, $row), 'total' => (string) ($row->{$po ? 'total_amount' : ($kind === 'payments' ? 'amount' : 'amount_total')} ?? ''), 'currency' => $row->currency?->name, 'can_cancel' => $this->canCancel($user, $kind, $row), 'can_print' => ! in_array($kind, ['items', 'payments'], true), 'can_convert' => $quote && in_array($this->state($row), ['draft', 'sent', 'sale'], true), 'linked_documents' => $quote ? $this->quotationDocuments($user, $row->id) : [], 'email_delivery' => $emailDelivery, 'can_retry_email' => $po && $emailDelivery && ! in_array($emailDelivery['status'], ['sent', 'sending'], true) && $user->can('update', $row) && in_array($this->state($row), ['purchase', 'done'], true)];
+        return ['cancellation' => $kind === 'invoices' && $this->state($row) === 'cancel' ? BusinessEvent::query()->where('kind', 'finance-invoices')->where('record_id', $row->id)->where('company_id', $row->company_id)->where('action', 'cancelled')->latest('id')->first()?->changes : null, 'deposit' => $deposit, 'id' => $row->id, 'kind' => $kind, 'title' => self::TITLES[$kind], 'name' => $row->name, 'state' => $kind === 'items' ? 'Active' : $this->state($row), 'values' => $values, 'work_order' => $po && $row->work_order_id ? ['reference' => WorkOrder::findOrFail($row->work_order_id)->reference, 'versions' => $allocations->pluck('version.number')->unique()->values()->all()] : null, 'revision' => $this->revision($row), 'can_edit' => $this->editable($user, $kind, $row), 'can_confirm' => $this->canConfirm($user, $kind, $row), 'total' => (string) ($row->{$po ? 'total_amount' : ($kind === 'payments' ? 'amount' : 'amount_total')} ?? ''), 'currency' => $row->currency?->name, 'can_cancel' => $this->canCancel($user, $kind, $row), 'can_print' => ! in_array($kind, ['items', 'payments'], true), 'can_convert' => $quote && in_array($this->state($row), ['draft', 'sent', 'sale'], true), 'linked_documents' => $quote ? $this->quotationDocuments($user, $row->id) : [], 'email_delivery' => $emailDelivery, 'can_retry_email' => $po && $emailDelivery && ! in_array($emailDelivery['status'], ['sent', 'sending'], true) && $user->can('update', $row) && in_array($this->state($row), ['purchase', 'done'], true)];
     }
 
     public function revision(Model $row): string
@@ -352,6 +367,23 @@ class NativeFinance
 
             return $row->fresh();
         }));
+    }
+
+    public function cancelInvoice(User $user, int $id, string $revision, string $reason): Model
+    {
+        return (new Invoice)->getConnection()->transaction(function () use ($user, $id, $revision, $reason): Model {
+            $visible = $this->record($user, 'invoices', $id);
+            app(FinanceDocuments::class)->company($user, $visible->company_id, true);
+            $row = $this->record($user, 'invoices', $id, true);
+            Gate::forUser($user)->authorize('update', $row);
+            abort_unless(hash_equals($this->revision($row), $revision), 409, 'Reopen the invoice before cancelling.');
+            $row->lines()->lockForUpdate()->get();
+            abort_unless($this->canCancel($user, 'invoices', $row), 422, 'Only unpaid, unreconciled posted invoices without accounting locks or reversals can be cancelled here.');
+            $row = Accounting::cancelMove($row);
+            $this->audit($user, 'invoices', $row, 'cancelled', ['reason' => $reason]);
+
+            return $row->fresh();
+        });
     }
 
     private function linkQuotationLine(User $user, string $kind, Model $document, Model $line, int $sourceId): void
