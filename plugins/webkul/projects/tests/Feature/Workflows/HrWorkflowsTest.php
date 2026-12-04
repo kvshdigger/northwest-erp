@@ -86,6 +86,8 @@ it('rejects unsupported or missing uploads and requires expense receipt and posi
     $this->post($this->base.'documents', [...$values, 'attachment' => UploadedFile::fake()->create('script.html', 10, 'text/html')], ['Accept' => 'application/json'])->assertUnprocessable();
     $expense = hrWorkflowPayload($this, ['title' => 'Site transport', 'date' => '2026-01-05', 'project_id' => $this->project->id, 'amount' => '12.50', 'notes' => 'Client visit']);
     $this->post($this->base.'expenses', [...$expense, 'attachment' => UploadedFile::fake()->image('receipt.png')], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('values.amount_minor', 1250);
+    $this->getJson($this->base.'expenses?state=submitted')->assertOk()->assertJsonFragment(['title' => 'Site transport']);
+    $this->getJson($this->base.'expenses?state=approved')->assertOk()->assertJsonCount(0, 'rows');
 });
 
 it('tracks onboarding and offboarding checklist items with revision checks', function (): void {

@@ -50,7 +50,7 @@ class NativeFinanceRequest extends FormRequest
                 $fields .= ',journal_id';
                 $rules['values.journal_id'] = ['required', 'integer', 'min:1'];
             }
-            if ($kind === 'payments') {
+            if (in_array($kind, ['payments', 'vendor-payments'], true)) {
                 $fields .= ',amount,payment_method_line_id';
                 $rules += ['values.amount' => ['required', 'numeric', 'gt:0', 'max:99999999', 'decimal:0,4'], 'values.payment_method_line_id' => ['required', 'integer', 'min:1']];
             } else {

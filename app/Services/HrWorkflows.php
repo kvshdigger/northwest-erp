@@ -109,9 +109,9 @@ class HrWorkflows
         return collect(['EPF employee' => 'deduction', 'SOCSO employee' => 'deduction', 'EIS employee' => 'deduction', 'PCB / MTD' => 'deduction', 'LINDUNG 24 Jam / SKBBK (if applicable)' => 'deduction', 'EPF employer' => 'employer', 'SOCSO employer' => 'employer', 'EIS employer' => 'employer'])->map(fn ($category, $label) => ['label' => $label, 'category' => $category, 'method' => 'manual', 'value' => '0.00'])->values()->all();
     }
 
-    public function listing(User $user, string $kind, bool $self, int $page, string $expiry = 'all', ?int $employee = null): array
+    public function listing(User $user, string $kind, bool $self, int $page, string $expiry = 'all', ?int $employee = null, string $state = 'all'): array
     {
-        $rows = $this->query($user, $kind, $self)->when($employee, fn ($query) => $query->where('employee_id', $employee))->when($expiry === 'due', fn ($q) => $q->whereDate('due_on', '<=', today()->addDays(30)))->when($expiry === 'expired', fn ($q) => $q->whereDate('due_on', '<', today()))->with('employee:id,name')->orderByDesc('id')->simplePaginate(20, ['*'], 'page', $page);
+        $rows = $this->query($user, $kind, $self)->when($state !== 'all', fn ($query) => $query->where('state', $state))->when($employee, fn ($query) => $query->where('employee_id', $employee))->when($expiry === 'due', fn ($q) => $q->whereDate('due_on', '<=', today()->addDays(30)))->when($expiry === 'expired', fn ($q) => $q->whereDate('due_on', '<', today()))->with('employee:id,name')->orderByDesc('id')->simplePaginate(20, ['*'], 'page', $page);
 
         return ['rows' => $rows->map(fn ($row) => $this->detail($user, $row))->all(), 'page' => $rows->currentPage(), 'has_next' => $rows->hasMorePages()];
     }

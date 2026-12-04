@@ -39,7 +39,8 @@ class BusinessWorkspace
             'purchase-orders' => ['Purchase orders', 'purchases', PurchaseOrder::class, PurchaseOrderResource::class, 'Confirmed supplier orders, amounts and delivery references.'],
             'invoices'        => ['Customer invoices', 'accounting', Invoice::class, InvoiceResource::class, 'Draft and issued invoices, payment status and outstanding balances.'],
             'bills'           => ['Vendor bills', 'accounting', Bill::class, BillResource::class, 'Supplier invoices and amounts still payable.'],
-            'payments'        => ['Customer payments', 'accounting', Payment::class, PaymentResource::class, 'Customer receipts and their original accounting records.'],
+            'vendor-payments' => ['Money Out', 'accounting', Payment::class, \Webkul\Accounting\Filament\Clusters\Vendors\Resources\PaymentResource::class, 'Supplier payments and outgoing bank or cash records.'],
+            'payments'        => ['Money In', 'accounting', Payment::class, PaymentResource::class, 'Customer receipts and their original accounting records.'],
             'items'           => ['Items', 'products', Product::class, ProductResource::class, 'Goods and services available for purchasing and invoicing.'],
         ];
         $people = [
@@ -139,6 +140,9 @@ class BusinessWorkspace
             } else {
                 $query->whereLike('name', '%'.$filters['search'].'%');
             }
+        }
+        if ($section === 'employees' && in_array($filters['state'] ?? null, ['active', 'inactive'], true)) {
+            $query->where('is_active', $filters['state'] === 'active');
         }
         $page = $query->orderByDesc('id')->simplePaginate(20, ['*'], 'page', $filters['page'] ?? 1);
         $rows = $page->getCollection()->filter(fn (Model $row): bool => $user->can('view', $row))

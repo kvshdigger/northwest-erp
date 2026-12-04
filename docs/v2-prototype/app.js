@@ -72,6 +72,7 @@
             && (!el('statusFilter').value || status(group) === el('statusFilter').value));
     }
     function navigate(page) {
+        document.dispatchEvent(new Event('workspace:navigate'));
         document.querySelectorAll('.page').forEach(node => node.classList.toggle('hidden', node.id !== page));
         document.querySelectorAll('.nav, [data-tab-page]').forEach(node => {
             const selected = (node.dataset.page || node.dataset.tabPage) === page;
@@ -377,6 +378,15 @@
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
 
+    document.addEventListener('workspace:section',async event=>{
+        const {area,section}=event.detail;
+        document.dispatchEvent(new Event('workspace:navigate'));
+        await business.open(area);
+        const state=business.states[area];if(!state||!state.catalog.sections.some(item=>item.key===section))return;
+        state.section=section;state.page=1;state.search='';state.filter='all';
+        navigate(area);history.replaceState(null,'','/admin/v2/project-progress?module='+area+'&section='+section);
+        business.render(area);await business.load(area);
+    });
     document.querySelectorAll('.nav').forEach(button => { button.onclick = () => navigate(button.dataset.page); });
     document.querySelectorAll('[data-tab-page]').forEach(button => { button.onclick = () => navigate(button.dataset.tabPage); });
     el('projectSelect').onchange = event => {

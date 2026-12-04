@@ -14,7 +14,7 @@ class BusinessRecordsRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['search' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1']];
+        return ['state' => ['nullable', 'string', 'max:30', 'regex:/^[a-z_]+$/'], 'search' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1']];
     }
 
     public function messages(): array

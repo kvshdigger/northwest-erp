@@ -15,6 +15,16 @@
             expenses:{title:'Expense Claims',description:'Review staff expenses, receipts and approval decisions.'},
             'self-service':{title:'My Workspace',description:'Your own contacts, leave requests, expenses and approved payslips.'}
         },
+        page(title) {
+            const main=document.querySelector('main');
+            const previous=[...main.children].map(node=>[node,node.hidden]);
+            previous.forEach(([node])=>node.hidden=true);
+            const host=document.createElement('section');host.className='workspace-record-page finance-surface hr-surface';
+            host.innerHTML='<div class="modal hr-modal finance-dialog hr-editor-dialog"><div class="heading workspace-record-heading"><div><p class="finance-eyebrow">Workspace / View</p><h2>'+escape(title)+'</h2></div><button class="btn" data-close>Back to List</button></div><div class="hr-content"></div></div>';
+            main.appendChild(host);
+            const state={host,content:host.querySelector('.hr-content'),busy:false,close:()=>{if(state.busy)return;host.remove();previous.forEach(([node,hidden])=>node.hidden=hidden);document.removeEventListener('workspace:navigate',state.close);}};
+            host.querySelector('[data-close]').onclick=state.close;document.addEventListener('workspace:navigate',state.close);host.scrollIntoView();return state;
+        },
         label(value) {
             const aliases={employee_id:'Staff Member',employee:'Staff Member',employee_number:'Staff Number',monthly_gross_minor:'Monthly Gross Salary',monthly_base:'Monthly Basic Salary',net_minor:'Net Pay',gross_minor:'Gross Pay',opening_taxable:'Opening Taxable Pay',opening_epf:'Opening EPF',opening_pcb:'Opening PCB',opening_zakat:'Opening Zakat',period_from:'Pay Period Start',period_to:'Pay Period End',pay_date:'Pay Date',private_email:'Personal Email',private_phone:'Personal Phone',emergency_contact:'Emergency Contact',emergency_phone:'Emergency Phone'};
             return aliases[value] || String(value??'').replaceAll('_',' ').replace(/\b[a-z]/g,c=>c.toUpperCase()).replace(/\b(And|Or|Of|For|To|From)\b/g,c=>c.toLowerCase());
@@ -62,34 +72,14 @@
         constructor(api, onSaved) { this.api = api; this.onSaved = onSaved; this.dialog = null; }
         async open(kind, id = null, edit = false) {
             if (this.dialog) return;
-            const origin = document.activeElement;
-            const host = document.createElement('div');
-            host.className = 'modal-backdrop hr-backdrop';
-            host.innerHTML = '<div class="modal hr-modal hr-surface finance-surface finance-dialog hr-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="hrTitle"><div class="heading"><h2 id="hrTitle">Loading profile…</h2><button class="btn" data-close>Close</button></div><div class="hr-content" role="status">Loading…</div></div>';
-            document.body.appendChild(host);
-            this.dialog = host;
-            const app = document.querySelector('.app');
-            app.inert = true;
-            document.body.classList.add('modal-open');
-            let busy = false;
-            const close = () => {
-                if (busy) return;
-                document.removeEventListener('keydown', keyboard);
-                host.remove(); this.dialog = null;
-                app.inert = false; document.body.classList.remove('modal-open');
-                if (origin?.isConnected) origin.focus();
-            };
-            const keyboard = event => {
-                if (event.key === 'Escape') { event.preventDefault(); close(); }
-                if (event.key !== 'Tab') return;
-                const controls = [...host.querySelectorAll('input, select, button, textarea, [tabindex="0"]')].filter(node => !node.disabled && node.getClientRects().length);
-                const first = controls[0], last = controls.at(-1);
-                if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-                else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-            };
-            document.addEventListener('keydown', keyboard);
-            host.querySelector('[data-close]').onclick = close;
-            host.querySelector('[data-close]').focus();
+            const page = HrUI.page('Staff Profile');
+            const host = page.host;
+            host.querySelector('h2').id='hrTitle';
+            this.dialog=host;
+            let busy=false;
+            const close=()=>{if(busy)return;page.close();this.dialog=null;};
+            host.querySelector('[data-close]').onclick=close;
+            document.addEventListener('workspace:navigate',()=>{this.dialog=null;},{once:true});
             try {
                 const [form, record] = await Promise.all([this.api.request('hr/' + kind + '/form'), id ? this.api.request('hr/' + kind + '/' + id) : Promise.resolve(null)]);
                 if (this.dialog !== host) return;
