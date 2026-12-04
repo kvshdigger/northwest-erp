@@ -790,3 +790,9 @@ html[data-theme=dark] .vendor-description, html[data-theme=dark] .vendor-form-gu
 .invoice-deposit{margin-top:18px;padding-top:18px;border-top:1px solid var(--line,#e2e5ef)}
 .invoice-deposit-toggle{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:650;cursor:pointer}.invoice-deposit-toggle input{width:18px;height:18px;accent-color:#5141df}
 .invoice-deposit [data-deposit-fields]{padding-top:16px}.invoice-percent-input{position:relative;max-width:180px}.invoice-percent-input input{padding-right:38px!important}.invoice-percent-input>span{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted,#647089)}.invoice-deposit small{display:block;font-size:12px;line-height:1.5;color:var(--muted,#647089)}
+
+.hr-surface .btn.danger { color:#a53838; border-color:#e8c5c5; }
+.hr-surface .btn.danger:hover { background:#fff1f0; border-color:#c96d6d; }
+.hr-record-table [data-delete] { margin-left:8px; }
+html[data-theme=dark] .hr-surface .btn.danger { color:#ffb9bb; border-color:#815358; }
+html[data-theme=dark] .hr-surface .btn.danger:hover { background:#452c34; }

@@ -76,6 +76,7 @@ $progressRoutes = function (): void {
         Route::get('form', [$operations, 'form']);
         Route::get('/', [$operations, 'index']);
         Route::post('/', [$operations, 'store']);
+        Route::delete('{record}', [$operations, 'destroy'])->whereNumber('record');
         Route::post('{record}/action', [$operations, 'action'])->whereNumber('record');
         Route::get('{record}/download', [$operations, 'download'])->whereNumber('record');
     });

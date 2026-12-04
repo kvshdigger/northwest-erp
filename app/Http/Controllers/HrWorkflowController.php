@@ -83,6 +83,13 @@ class HrWorkflowController extends Controller
         }
     }
 
+    public function destroy(HrWorkflowRequest $request, string $kind, int $record): JsonResponse
+    {
+        $this->hr->deleteSalary($request->user(), $kind, $record, (int) $request->validated('revision'));
+
+        return response()->json(['deleted' => true])->header('Cache-Control', 'no-store');
+    }
+
     public function download(Request $request, string $kind, int $record): mixed
     {
         $row = $this->hr->record($request->user(), $kind, $record);
