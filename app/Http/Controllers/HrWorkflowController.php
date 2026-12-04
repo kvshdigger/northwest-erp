@@ -58,7 +58,7 @@ class HrWorkflowController extends Controller
 
     public function index(HrWorkflowRequest $request, string $kind): JsonResponse
     {
-        return response()->json($this->hr->listing($request->user(), $kind, $request->boolean('self'), max(1, min(100000, (int) $request->query('page', 1))), $request->query('expiry', 'all'), $request->integer('employee_id') ?: null))->header('Cache-Control', 'no-store');
+        return response()->json($this->hr->listing($request->user(), $kind, $request->boolean('self'), max(1, min(100000, (int) $request->query('page', 1))), $request->query('expiry', 'all'), $request->integer('employee_id') ?: null, $request->validated('state') ?? 'all'))->header('Cache-Control', 'no-store');
     }
 
     public function store(HrWorkflowRequest $request, string $kind): JsonResponse

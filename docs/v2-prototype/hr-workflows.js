@@ -5,13 +5,13 @@
     const titles = Object.fromEntries(Object.entries(NorthwestHrUI.sections).map(([key,value])=>[key,value.title]));
     class HrWorkflows {
         constructor(api,onNavigate=null) { this.api = api; this.onNavigate=onNavigate; }
-        async render(host, kind, self = false, page = 1, expiry = 'all') {
+        async render(host, kind, self = false, page = 1, expiry = 'all', filter = 'all') {
             host.classList.add('hr-workflows','hr-surface','finance-surface');
             host.innerHTML = '<p role="status">Loading HR workspace…</p>';
             if (kind === 'self-service') return this.selfService(host);
             try {
                 const suffix = '?self=' + (self ? '1' : '0');
-                const [form, data] = await Promise.all([this.api.request('hr-workflows/' + kind + '/form' + suffix), this.api.request('hr-workflows/' + kind + suffix + '&page=' + page + '&expiry=' + expiry)]);
+                const [form, data] = await Promise.all([this.api.request('hr-workflows/' + kind + '/form' + suffix), this.api.request('hr-workflows/' + kind + suffix + '&page=' + page + '&expiry=' + expiry + '&state=' + filter)]);
                 const money = row => row.values.monthly_gross_minor !== undefined ? (row.values.monthly_gross_minor / 100).toFixed(2) + ' MYR monthly gross' : row.values.net_minor !== undefined ? (row.values.net_minor / 10 ** row.values.precision).toFixed(row.values.precision) + ' ' + row.values.currency : row.values.amount || '';
                 host.innerHTML = '<div class="heading"><div><h2>' + esc(titles[kind]) + '</h2><p class="muted">' + (self ? 'Your private employee records.' : NorthwestHrUI.sections[kind]?.description || 'Manage staff records and review submitted entries.') + '</p></div>' + (form.can_create ? '<button class="btn primary" data-create>' + esc(({compensation:'Set Up Salary','payroll-rules':'New Configuration',payroll:'Create Payroll Run',checklists:'New Checklist',attendance:'Add Timesheet',documents:'Upload Document',expenses:'New Expense Claim'})[kind]) + '</button>' : '') + '</div><div class="actions" data-related></div>'
                     + (kind === 'payroll' ? '<p class="notice">Automatic payroll loads the employee’s latest effective saved compensation, prorates the period and calculates supported 2026 Malaysia statutory contributions. Complete compensation and YTD setup first. Approval does not initiate payment or remittance.</p>' : '')
@@ -19,6 +19,11 @@
                     + '<div class="tablewrap hr-record-table" tabindex="0" role="region" aria-label="HR records"><table><thead><tr><th>Reference</th><th>Staff Member / Configuration</th><th>Details</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + data.rows.map(row => '<tr><td>#' + row.id + '</td><td>' + esc(row.employee || row.values.title) + '</td><td>' + esc(row.values.title || row.values.starts_at || row.values.period_from || '') + (row.values.worked_minutes ? ' · ' + esc(row.values.worked_minutes) + ' minutes worked' : '') + (money(row) ? ' · ' + esc(money(row)) : '') + (row.expiry_status ? ' · ' + esc(row.expiry_status) + ' (' + esc(row.values.expires_on) + ')' : '') + '</td><td>' + NorthwestHrUI.status(row.state) + '</td><td><button class="btn" data-view="' + row.id + '">View Details</button>' + (!self && row.can_delete ? '<button class="btn danger" data-delete="' + row.id + '">Delete</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>' + (!data.rows.length ? '<div class="module-empty"><h3>No Records Yet</h3><p>New records will appear here. Use the action above to get started when you have access.</p></div>' : '')
                     + '<div class="module-pagination"><button class="btn" data-prev ' + (page === 1 ? 'disabled' : '') + '>Previous</button><span>Page ' + page + '</span><button class="btn" data-next ' + (!data.has_next ? 'disabled' : '') + '>Next</button><button class="btn" data-refresh>Refresh</button></div>';
                 if (form.manage && ['compensation','payroll'].includes(kind)) host.querySelector('.heading').insertAdjacentHTML('afterend','<div class="hr-process"><span>1. Add Staff Profile</span><span>2. Set Up Salary &amp; Allowances</span><span>3. Create Payroll Run</span><p>Staff profiles hold employment details. Salary Setup holds pay and statutory information. Payroll Runs calculate a specific pay period.</p></div>');
+                if(kind==='expenses')host.querySelector('.heading').insertAdjacentHTML('afterend','<p class="notice">Submit a claim with its receipt for approval. Approval records the decision; it does not transfer money or mark the claim as paid.</p>');
+                if(['expenses','attendance','payroll'].includes(kind)) {
+                    host.querySelector('.heading').insertAdjacentHTML('afterend','<div class="workspace-tabs" role="tablist" aria-label="Approval status">'+[['all','Default'],...(kind==='payroll'?[['draft','Draft']]:[]),['submitted','Awaiting Review'],['approved','Approved'],['rejected','Rejected'],['withdrawn','Withdrawn']].map(([key,label])=>'<button role="tab" aria-selected="'+(key===filter)+'" data-approval-status="'+key+'">'+label+'</button>').join('')+'</div>');
+                    host.querySelectorAll('[data-approval-status]').forEach(b=>b.onclick=()=>this.render(host,kind,self,1,expiry,b.dataset.approvalStatus));
+                }
                 const related = host.querySelector('[data-related]');
                 const addRelated = (text, next, own = self) => { const button = document.createElement('button'); button.className = 'btn'; button.textContent = text; button.onclick = () => !own && this.onNavigate ? this.onNavigate(next) : this.render(host, next, own); related.appendChild(button); };
                 if (self) addRelated('Back to My Workspace', 'self-service');
@@ -28,13 +33,13 @@
                 if (kind === 'checklists') addRelated('Back to Documents', 'documents', false);
                 if (!self && kind === 'attendance' && form.manage) addRelated('Expense Claims', 'expenses', false);
                 if (kind === 'documents') { ['all', 'due', 'expired'].forEach(filter => { const button = document.createElement('button'); button.className = 'btn'; button.textContent = filter === 'all' ? 'All documents' : filter === 'due' ? 'Due within 30 days' : 'Expired'; button.onclick = () => this.render(host, kind, self, 1, filter); related.appendChild(button); }); }
-                const reload = () => this.render(host, kind, self, page, expiry);
+                const reload = () => this.render(host, kind, self, page, expiry, filter);
                 if (kind === 'payroll' && form.manage) { const template = document.createElement('a'); template.className = 'btn'; template.textContent = 'Preview Payslip Template'; template.href = this.api.base + '/hr-workflows/payslip-template'; template.target = '_blank'; template.rel = 'noopener'; related.appendChild(template); const button = document.createElement('button'); button.className = 'btn'; button.textContent = 'Manual Payroll'; button.onclick = () => this.create('payroll', form, reload); related.appendChild(button); }
                 host.querySelector('[data-create]')?.addEventListener('click', () => kind === 'payroll' ? this.automatic(form, reload) : this.create(kind, form, reload));
                 host.querySelectorAll('[data-view]').forEach(button => { button.onclick = () => this.view(data.rows.find(row => row.id === Number(button.dataset.view)), reload); });
                 host.querySelectorAll('[data-delete]').forEach(button => { button.onclick = () => this.deleteSalary(data.rows.find(row => row.id === Number(button.dataset.delete)), reload); });
-                host.querySelector('[data-prev]').onclick = () => this.render(host, kind, self, page - 1, expiry);
-                host.querySelector('[data-next]').onclick = () => this.render(host, kind, self, page + 1, expiry);
+                host.querySelector('[data-prev]').onclick = () => this.render(host, kind, self, page - 1, expiry, filter);
+                host.querySelector('[data-next]').onclick = () => this.render(host, kind, self, page + 1, expiry, filter);
                 host.querySelector('[data-refresh]').onclick = reload;
             } catch (error) { host.innerHTML = '<p class="notice" role="alert">' + esc(error.message) + '</p>'; }
         }
@@ -55,6 +60,7 @@
             };
         }
         modal(title) {
+            if (!title.startsWith('Delete ')) return NorthwestHrUI.page(title);
             const origin = document.activeElement, app = document.querySelector('.app');
             const host = document.createElement('div'); host.className = 'modal-backdrop hr-backdrop';
             host.innerHTML = '<section class="modal hr-modal hr-surface finance-surface finance-dialog hr-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="workflowTitle"><div class="heading"><h2 id="workflowTitle">' + esc(title) + '</h2><button class="btn" data-close>Close</button></div><div class="hr-content"></div></section>';
