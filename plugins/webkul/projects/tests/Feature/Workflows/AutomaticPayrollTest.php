@@ -1,10 +1,13 @@
 <?php
 
+use App\Models\BusinessEvent;
 use App\Models\HrRecord;
 use App\Services\MalaysiaPayroll;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Webkul\Employee\Models\Employee;
+use Webkul\Partner\Models\Partner;
+use Webkul\Support\Models\Company;
 use Webkul\TimeOff\Models\Leave;
 use Webkul\TimeOff\Models\LeaveType;
 
@@ -165,4 +168,35 @@ it('uses the latest saved effective version without approval and preserves earli
     expect(HrRecord::findOrFail($first)->data['monthly_base'])->toBe('3100.00');
     $this->postJson($this->base.'compensation/'.$latest.'/action', ['revision' => 1, 'action' => 'approve', 'reason' => 'No profile approval needed'])->assertForbidden();
     $this->get($this->base.'payslip-template')->assertOk()->assertSee('LAYOUT SAMPLE ONLY')->assertSee('3,486.61');
+});
+
+it('deletes unused salary versions with audit and rejects stale or unauthorised requests', function (): void {
+    $id = saveCompensation($this);
+    $this->getJson($this->base.'compensation')->assertOk()->assertJsonPath('rows.0.can_delete', true);
+    $this->deleteJson($this->base.'compensation/'.$id, ['revision' => 2])->assertConflict();
+    $this->deleteJson($this->base.'compensation/'.$id, [])->assertUnprocessable();
+    $this->deleteJson($this->base.'compensation/'.$id, ['revision' => 1])->assertOk()->assertJsonPath('deleted', true);
+    expect(HrRecord::findOrFail($id)->state)->toBe('deleted');
+    expect(BusinessEvent::where('kind', 'hr-compensation')->where('record_id', $id)->where('action', 'deleted')->count())->toBe(1);
+    $this->getJson($this->base.'compensation')->assertOk()->assertJsonCount(0, 'rows');
+    $this->deleteJson($this->base.'compensation/'.$id, ['revision' => 1])->assertNotFound();
+    $this->postJson($this->base.'automatic/preview', $this->input)->assertUnprocessable();
+    $other = saveCompensation($this);
+    $this->user->revokePermissionTo('v2_hr_manage_payroll');
+    $this->deleteJson($this->base.'compensation/'.$other, ['revision' => 1])->assertForbidden();
+    expect(HrRecord::findOrFail($other)->state)->toBe('saved');
+});
+
+it('protects salary versions referenced by payroll and isolates companies and record kinds', function (): void {
+    $id = saveCompensation($this);
+    $payroll = HrRecord::create(['kind' => 'payroll', 'company_id' => $this->user->default_company_id, 'employee_id' => $this->employee->id, 'creator_id' => $this->user->id, 'state' => 'draft', 'revision' => 1, 'data' => ['automatic' => ['profile_id' => $id]]]);
+    $this->getJson($this->base.'compensation')->assertOk()->assertJsonPath('rows.0.can_delete', false);
+    $this->deleteJson($this->base.'compensation/'.$id, ['revision' => 1])->assertUnprocessable();
+    $this->deleteJson($this->base.'payroll/'.$payroll->id, ['revision' => 1])->assertForbidden();
+    $foreign = HrRecord::findOrFail($id)->replicate();
+    $company = Company::factory()->create(['partner_id' => Partner::factory()]);
+    $foreign->company_id = $company->id;
+    $foreign->save();
+    $this->deleteJson($this->base.'compensation/'.$foreign->id, ['revision' => 1])->assertNotFound();
+    expect(HrRecord::findOrFail($id)->state)->toBe('saved');
 });

@@ -16,7 +16,7 @@
                 host.innerHTML = '<div class="heading"><div><h2>' + esc(titles[kind]) + '</h2><p class="muted">' + (self ? 'Your private employee records.' : NorthwestHrUI.sections[kind]?.description || 'Manage staff records and review submitted entries.') + '</p></div>' + (form.can_create ? '<button class="btn primary" data-create>' + esc(({compensation:'Set Up Salary','payroll-rules':'New Configuration',payroll:'Create Payroll Run',checklists:'New Checklist',attendance:'Add Timesheet',documents:'Upload Document',expenses:'New Expense Claim'})[kind]) + '</button>' : '') + '</div><div class="actions" data-related></div>'
                     + (kind === 'payroll' ? '<p class="notice">Automatic payroll loads the employee’s latest effective saved compensation, prorates the period and calculates supported 2026 Malaysia statutory contributions. Complete compensation and YTD setup first. Approval does not initiate payment or remittance.</p>' : '')
                     + (kind === 'documents' ? '<p class="notice">Private documents and expiry reminders. Upload a replacement as a new version to preserve history.</p>' : '')
-                    + '<div class="tablewrap hr-record-table" tabindex="0" role="region" aria-label="HR records"><table><thead><tr><th>Reference</th><th>Staff Member / Configuration</th><th>Details</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + data.rows.map(row => '<tr><td>#' + row.id + '</td><td>' + esc(row.employee || row.values.title) + '</td><td>' + esc(row.values.title || row.values.starts_at || row.values.period_from || '') + (row.values.worked_minutes ? ' · ' + esc(row.values.worked_minutes) + ' minutes worked' : '') + (money(row) ? ' · ' + esc(money(row)) : '') + (row.expiry_status ? ' · ' + esc(row.expiry_status) + ' (' + esc(row.values.expires_on) + ')' : '') + '</td><td>' + NorthwestHrUI.status(row.state) + '</td><td><button class="btn" data-view="' + row.id + '">View Details</button></td></tr>').join('') + '</tbody></table></div>' + (!data.rows.length ? '<div class="module-empty"><h3>No Records Yet</h3><p>New records will appear here. Use the action above to get started when you have access.</p></div>' : '')
+                    + '<div class="tablewrap hr-record-table" tabindex="0" role="region" aria-label="HR records"><table><thead><tr><th>Reference</th><th>Staff Member / Configuration</th><th>Details</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + data.rows.map(row => '<tr><td>#' + row.id + '</td><td>' + esc(row.employee || row.values.title) + '</td><td>' + esc(row.values.title || row.values.starts_at || row.values.period_from || '') + (row.values.worked_minutes ? ' · ' + esc(row.values.worked_minutes) + ' minutes worked' : '') + (money(row) ? ' · ' + esc(money(row)) : '') + (row.expiry_status ? ' · ' + esc(row.expiry_status) + ' (' + esc(row.values.expires_on) + ')' : '') + '</td><td>' + NorthwestHrUI.status(row.state) + '</td><td><button class="btn" data-view="' + row.id + '">View Details</button>' + (!self && row.can_delete ? '<button class="btn danger" data-delete="' + row.id + '">Delete</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>' + (!data.rows.length ? '<div class="module-empty"><h3>No Records Yet</h3><p>New records will appear here. Use the action above to get started when you have access.</p></div>' : '')
                     + '<div class="module-pagination"><button class="btn" data-prev ' + (page === 1 ? 'disabled' : '') + '>Previous</button><span>Page ' + page + '</span><button class="btn" data-next ' + (!data.has_next ? 'disabled' : '') + '>Next</button><button class="btn" data-refresh>Refresh</button></div>';
                 if (form.manage && ['compensation','payroll'].includes(kind)) host.querySelector('.heading').insertAdjacentHTML('afterend','<div class="hr-process"><span>1. Add Staff Profile</span><span>2. Set Up Salary &amp; Allowances</span><span>3. Create Payroll Run</span><p>Staff profiles hold employment details. Salary Setup holds pay and statutory information. Payroll Runs calculate a specific pay period.</p></div>');
                 const related = host.querySelector('[data-related]');
@@ -32,10 +32,27 @@
                 if (kind === 'payroll' && form.manage) { const template = document.createElement('a'); template.className = 'btn'; template.textContent = 'Preview Payslip Template'; template.href = this.api.base + '/hr-workflows/payslip-template'; template.target = '_blank'; template.rel = 'noopener'; related.appendChild(template); const button = document.createElement('button'); button.className = 'btn'; button.textContent = 'Manual Payroll'; button.onclick = () => this.create('payroll', form, reload); related.appendChild(button); }
                 host.querySelector('[data-create]')?.addEventListener('click', () => kind === 'payroll' ? this.automatic(form, reload) : this.create(kind, form, reload));
                 host.querySelectorAll('[data-view]').forEach(button => { button.onclick = () => this.view(data.rows.find(row => row.id === Number(button.dataset.view)), reload); });
+                host.querySelectorAll('[data-delete]').forEach(button => { button.onclick = () => this.deleteSalary(data.rows.find(row => row.id === Number(button.dataset.delete)), reload); });
                 host.querySelector('[data-prev]').onclick = () => this.render(host, kind, self, page - 1, expiry);
                 host.querySelector('[data-next]').onclick = () => this.render(host, kind, self, page + 1, expiry);
                 host.querySelector('[data-refresh]').onclick = reload;
             } catch (error) { host.innerHTML = '<p class="notice" role="alert">' + esc(error.message) + '</p>'; }
+        }
+        deleteSalary(row, reload) {
+            const modal = this.modal('Delete Salary Setup');
+            modal.content.innerHTML = '<p>Delete salary setup <strong>#' + row.id + '</strong> for <strong>' + esc(row.employee) + '</strong>?</p><p class="muted">This version will be removed from Salary Setup and future payroll calculations. The staff profile stays unchanged and an audit record is retained.</p><p class="notice hidden" data-error role="alert"></p><div class="modal-actions"><button class="btn" data-cancel>Cancel</button><button class="btn danger" data-confirm>Delete Salary Setup</button></div>';
+            modal.content.querySelector('[data-cancel]').onclick = modal.close;
+            modal.content.querySelector('[data-confirm]').onclick = async () => {
+                if (modal.busy) return;
+                modal.busy = true; modal.content.inert = true;
+                try {
+                    await this.api.request('hr-workflows/compensation/' + row.id, 'DELETE', { revision: row.revision });
+                    modal.busy = false; modal.close(); await reload();
+                } catch (error) {
+                    const notice = modal.content.querySelector('[data-error]');
+                    notice.textContent = error.message; notice.classList.remove('hidden');
+                } finally { modal.busy = false; modal.content.inert = false; }
+            };
         }
         modal(title) {
             const origin = document.activeElement, app = document.querySelector('.app');
@@ -167,8 +184,9 @@
                 + (row.has_file ? '<p><a class="btn" href="' + esc(this.api.base + '/hr-workflows/' + row.kind + '/' + row.id + '/download') + '">Download Private Attachment</a></p>' : '')
                 + (row.kind === 'payroll' && row.state === 'approved' ? '<p><a class="btn" target="_blank" rel="noopener" href="' + esc(this.api.base + '/hr-workflows/payslip/' + row.id) + '">Open / Print Payslip</a></p>' : '')
                 + (row.actions.length ? '<label class="field">Reason for Action<textarea class="input" maxlength="1000" data-reason></textarea></label>' : '')
-                + '<p class="notice hidden" data-error role="alert"></p><div class="modal-actions"><button class="btn" data-done>Close</button>' + row.actions.map(action => '<button class="btn primary" data-action="' + action + '">' + esc(label(action)) + '</button>').join('') + '</div>';
+                + '<p class="notice hidden" data-error role="alert"></p><div class="modal-actions"><button class="btn" data-done>Close</button>' + (row.can_delete ? '<button class="btn danger" data-delete-detail>Delete Salary Setup</button>' : '') + row.actions.map(action => '<button class="btn primary" data-action="' + action + '">' + esc(label(action)) + '</button>').join('') + '</div>';
             modal.content.querySelector('[data-done]').onclick = modal.close;
+            modal.content.querySelector('[data-delete-detail]')?.addEventListener('click', () => { modal.close(); this.deleteSalary(row, reload); });
             modal.content.querySelectorAll('[data-action]').forEach(button => { button.onclick = async () => {
                 if (modal.busy) return;
                 const reason = modal.content.querySelector('[data-reason]').value.trim(), notice = modal.content.querySelector('[data-error]');

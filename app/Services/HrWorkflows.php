@@ -53,7 +53,7 @@ class HrWorkflows
     {
         abort_unless($user->is_active && $this->enabled(), 403);
         abort_unless(array_key_exists($kind, self::TITLES) && $kind !== 'self-service', 404);
-        $query = HrRecord::query()->where('kind', $kind)->whereIn('company_id', app(NativeHr::class)->companyIds($user));
+        $query = HrRecord::query()->where('kind', $kind)->when($kind === 'compensation', fn ($query) => $query->where('state', '!=', 'deleted'))->whereIn('company_id', app(NativeHr::class)->companyIds($user));
         if ($self || ! $this->manager($user, $kind)) {
             abort_if(in_array($kind, ['checklists', 'payroll-rules'], true), 403);
             $employee = $this->ownEmployee($user) ?? abort(403, 'An active linked employee profile is required.');
@@ -139,7 +139,34 @@ class HrWorkflows
         }
         $expires = $data['expires_on'] ?? null;
 
-        return ['id' => $record->id, 'kind' => $record->kind, 'company_id' => $record->company_id, 'employee' => $record->employee?->name, 'state' => $record->state, 'revision' => $record->revision, 'values' => $data, 'actions' => $actions, 'has_file' => isset($record->data['file_path']), 'expiry_status' => $expires ? ($expires < now()->toDateString() ? 'Expired' : ($expires <= now()->addDays(30)->toDateString() ? 'Due within 30 days' : 'Current')) : null];
+        return ['can_delete' => $this->canDeleteSalary($user, $record), 'id' => $record->id, 'kind' => $record->kind, 'company_id' => $record->company_id, 'employee' => $record->employee?->name, 'state' => $record->state, 'revision' => $record->revision, 'values' => $data, 'actions' => $actions, 'has_file' => isset($record->data['file_path']), 'expiry_status' => $expires ? ($expires < now()->toDateString() ? 'Expired' : ($expires <= now()->addDays(30)->toDateString() ? 'Due within 30 days' : 'Current')) : null];
+    }
+
+    private function salaryUsedInPayroll(HrRecord $record): bool
+    {
+        return HrRecord::query()->where('kind', 'payroll')->where('company_id', $record->company_id)->where('employee_id', $record->employee_id)->get()->contains(fn ($payroll) => (int) ($payroll->data['automatic']['profile_id'] ?? 0) === (int) $record->id);
+    }
+
+    private function canDeleteSalary(User $user, HrRecord $record): bool
+    {
+        return $record->kind === 'compensation' && $record->state !== 'deleted' && $this->manager($user, 'compensation') && ! $this->salaryUsedInPayroll($record);
+    }
+
+    public function deleteSalary(User $user, string $kind, int $id, int $revision): void
+    {
+        abort_unless($kind === 'compensation' && $this->manager($user, 'compensation'), 403);
+        (new HrRecord)->getConnection()->transaction(function () use ($user, $kind, $id, $revision): void {
+            $visible = $this->record($user, $kind, $id);
+            Company::query()->whereKey($visible->company_id)->lockForUpdate()->firstOrFail();
+            Employee::query()->whereKey($visible->employee_id)->lockForUpdate()->firstOrFail();
+            $record = $this->record($user, $kind, $id, true);
+            abort_unless($record->revision === $revision, 409, 'This salary setup changed. Refresh before deleting.');
+            abort_if($this->salaryUsedInPayroll($record), 422, 'This salary setup is used by a payroll run and cannot be deleted. Create a new salary version instead.');
+            $record->state = 'deleted';
+            $record->revision++;
+            $record->save();
+            $this->audit($user, $record, 'deleted', reason: 'Unused salary setup deleted by payroll manager.');
+        });
     }
 
     public function create(User $user, string $kind, array $values, string $key, ?UploadedFile $attachment): HrRecord

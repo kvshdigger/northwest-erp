@@ -18,6 +18,9 @@ class HrWorkflowRequest extends FormRequest
         if ($this->isMethod('GET')) {
             return ['employee_id' => ['nullable', 'integer', 'min:1'], 'page' => ['nullable', 'integer', 'min:1', 'max:100000'], 'self' => ['nullable', 'boolean'], 'expiry' => ['nullable', Rule::in(['all', 'due', 'expired'])]];
         }
+        if ($this->isMethod('DELETE')) {
+            return ['revision' => ['required', 'integer', 'min:1']];
+        }
         if ($this->route('record')) {
             return ['action' => ['required', Rule::in(['approve', 'reject', 'submit', 'complete', 'reopen', 'withdraw'])], 'revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:1000'], 'item' => ['nullable', 'integer', 'min:0', 'max:49']];
         }
