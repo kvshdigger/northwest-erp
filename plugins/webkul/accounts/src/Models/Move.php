@@ -58,6 +58,7 @@ class Move extends Model implements Sortable
 
     protected $fillable = [
         'v2_deposit_percent',
+        'v2_project_id',
         'sort',
         'journal_id',
         'company_id',

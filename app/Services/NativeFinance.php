@@ -23,6 +23,7 @@ use Webkul\Accounting\Models\Payment;
 use Webkul\Partner\Models\Partner;
 use Webkul\Product\Models\Category;
 use Webkul\Product\Models\Product;
+use Webkul\Project\Policies\ProgressAccess;
 use Webkul\Purchase\Facades\PurchaseOrder as Purchasing;
 use Webkul\Purchase\Models\Order;
 use Webkul\Purchase\Models\PurchaseOrder;
@@ -81,6 +82,7 @@ class NativeFinance
             'taxes'             => $options(Tax::query()->where('company_id', $companyId)->where('is_active', true)->where('type_tax_use', in_array($kind, ['purchase-orders', 'bills'], true) ? 'purchase' : 'sale'), ['amount']),
             'journals'          => $options($journals), 'accounts' => $options(Account::query()->whereHas('companies', fn ($q) => $q->whereKey($companyId))->where('deprecated', false)->whereIn('account_type', $kind === 'bills' ? Account::expenseTypes() : Account::incomeTypes())),
             'methods'           => PaymentMethodLine::query()->whereHas('journal', fn ($q) => $q->where('company_id', $companyId)->whereIn('type', ['bank', 'cash']))->whereHas('paymentMethod', fn ($q) => $q->where('payment_type', $kind === 'vendor-payments' ? 'outbound' : 'inbound'))->get(['id', 'name', 'journal_id'])->toArray(),
+            'projects'          => app(ProgressAccess::class)->projects($user)->where('company_id', $companyId)->get(['id', 'name'])->toArray(),
             'work_orders'       => $kind === 'purchase-orders' ? app(WorkOrderPurchasing::class)->options($user, $companyId, $orderId) : [],
             'uoms'              => $options(UOM::query()), 'categories' => $options(Category::query())];
         $config = app(FinanceDocuments::class)->snapshot($company);
@@ -181,6 +183,7 @@ class NativeFinance
         $deposit = null;
         if ($kind === 'invoices') {
             $values['deposit_percent'] = $row->v2_deposit_percent;
+            $values['project_id'] = $row->v2_project_id;
             if ($row->v2_deposit_percent !== null) {
                 $amount = $row->currency->round((float) $row->amount_total * (float) $row->v2_deposit_percent / 100);
                 $deposit = ['percent' => $row->v2_deposit_percent, 'amount' => $amount, 'remaining' => $row->currency->round((float) $row->amount_total - $amount)];
@@ -271,6 +274,10 @@ class NativeFinance
                 }
                 if ($kind === 'invoices') {
                     $values['v2_deposit_percent'] = $data['deposit_percent'] ?? null;
+                    if (filled($data['project_id'] ?? null)) {
+                        $this->validOption($form['lookups']['projects'], $data['project_id'], 'values.project_id');
+                    }
+                    $values['v2_project_id'] = $data['project_id'] ?? null;
                 }
                 $row->fill($values);
             }

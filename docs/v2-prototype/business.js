@@ -8,6 +8,13 @@
     };
     class BusinessModules {
         constructor(api) { this.api = api; this.states = {}; this.operations = new NorthwestHrWorkflows(api,kind=>{const state=this.states.people;if(state&&state.catalog.sections.some(item=>item.key===kind)){state.section=kind;state.page=1;state.search='';this.render('people');this.load('people');}}); this.finance = new NorthwestNativeFinance(api); this.workOrders = new NorthwestWorkOrders(api); this.hr = new NorthwestNativeHr(api, async kind => { if (this.states.people) { this.states.people.section = kind; this.render('people'); await this.load('people'); } }); }
+        static indexUrl(area,kind) {
+            if(kind==='invoices')return '/admin/v2/invoices';
+            if(kind==='cashbook')return '/admin/v2/finance/cashbook';
+            if(['bills','purchase-orders','quotations','items','work-orders','payments','vendor-payments','vendors'].includes(kind))return '/admin/v2/finance/'+kind;
+            if(['employees','departments','leave','expenses','attendance','payroll','compensation','documents','checklists','payroll-rules'].includes(kind))return '/admin/v2/people/'+kind;
+            return null;
+        }
         async open(module) {
             const host = document.getElementById(module + 'Workspace');
             if (this.states[module]) return;
@@ -32,30 +39,33 @@
         }
         renderSidebar(module) {
             const groups = {
-                finance: [['Projects & Purchasing',['work-orders','purchase-orders','bills','vendors']],['Sales & Receivables',['quotations','invoices']],['Cash & Expenses',['payments','vendor-payments','expenses']],['Catalog & Settings',['items','configuration']]],
+                finance: [['Projects & Purchasing',['work-orders','purchase-orders','bills','vendors']],['Sales & Receivables',['quotations','invoices']],['Cash & Expenses',['cashbook','expenses']],['Catalog & Settings',['items','configuration']]],
                 people: [['People',['employees','departments','documents','checklists']],['Time & Claims',['attendance','leave','expenses']],['Salary & Payroll',['compensation','payroll','payroll-rules']],['Personal',['self-service']]]
             };
             for (const area of ['finance','people']) {
                 const parent = document.querySelector('.sidebar .nav[data-page="'+area+'"]');
                 if (!parent) continue;
                 let menu = document.getElementById(area+'Submenu');
-                if (!menu) { menu = document.createElement('details'); menu.id=area+'Submenu'; menu.className='workspace-submenu'; parent.after(menu); }
+                if (!menu) { menu = document.createElement('div'); menu.id=area+'Submenu'; menu.className='workspace-submenu'; parent.after(menu); }
                 const selected = this.states[area]?.section;
-                menu.open=area===module;
-                menu.innerHTML='<summary>'+ (area==='finance'?'Finance modules':'HR modules')+'</summary>'+groups[area].map(([name,keys])=>'<p>'+escape(name)+'</p>'+keys.map(key=>{
+                menu.hidden=area!==module;
+                menu.innerHTML=groups[area].map(([name,keys])=>'<p>'+escape(name)+'</p>'+keys.map(key=>{
                     const copy=area==='finance' ? NorthwestFinanceUI.sections[key] : NorthwestHrUI.sections[key];
                     const title=key==='expenses'?'Expense Claims':copy?.title||key;
-                    const href=key==='invoices'?'/admin/v2/invoices':'/admin/v2/project-progress?module='+area+'&section='+key;
+                    const href=BusinessModules.indexUrl(area,key)||'/admin/v2/project-progress?module='+area+'&section='+key;
                     return '<a data-workspace-area="'+area+'" data-workspace-section="'+key+'" href="'+href+'" '+(area===module&&key===selected?'aria-current="page"':'')+'>'+escape(title)+'</a>';
                 }).join('')).join('');
                 menu.querySelectorAll('a[data-workspace-section]').forEach(link=>link.onclick=event=>{
-                    if(event.ctrlKey||event.metaKey||event.shiftKey||link.dataset.workspaceSection==='invoices')return;
+                    if(event.ctrlKey||event.metaKey||event.shiftKey||BusinessModules.indexUrl(link.dataset.workspaceArea,link.dataset.workspaceSection))return;
                     event.preventDefault();document.dispatchEvent(new CustomEvent('workspace:section',{detail:{area:link.dataset.workspaceArea,section:link.dataset.workspaceSection}}));
                 });
             }
         }
         async load(module) {
             const state = this.states[module], sequence = ++state.sequence;
+            const target=BusinessModules.indexUrl(module,state.section);
+            if(target && !new URLSearchParams(location.search).has('record') && !new URLSearchParams(location.search).has('invoice')){location.assign(target);return;}
+            if(new URLSearchParams(location.search).has('record'))return;
             const original = state.catalog.sections.find(item => item.key === state.section);
             const item = module === 'people' ? {...original,...NorthwestHrUI.sections[state.section]} : original;
             const host = document.querySelector('#' + module + 'Workspace .module-records');
@@ -64,7 +74,7 @@
                 return;
             }
             if (state.section === 'expenses') { await this.operations.render(host, 'expenses'); return; }
-            if (module === 'finance' && state.section === 'invoices') { location.assign('/admin/v2/invoices'); return; }
+            if (module === 'finance' && state.section === 'invoices' && !new URLSearchParams(location.search).has('invoice')) { location.assign('/admin/v2/invoices'); return; }
             if (module === 'finance' && state.section === 'vendors') {
                 await this.finance.vendors(host); return;
             }

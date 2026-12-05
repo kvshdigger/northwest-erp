@@ -22,7 +22,7 @@
             const host=document.createElement('section');host.className='workspace-record-page finance-surface hr-surface';
             host.innerHTML='<div class="modal hr-modal finance-dialog hr-editor-dialog"><div class="heading workspace-record-heading"><div><p class="finance-eyebrow">Workspace / View</p><h2>'+escape(title)+'</h2></div><button class="btn" data-close>Back to List</button></div><div class="hr-content"></div></div>';
             main.appendChild(host);
-            const state={host,content:host.querySelector('.hr-content'),busy:false,close:()=>{if(state.busy)return;host.remove();previous.forEach(([node,hidden])=>node.hidden=hidden);document.removeEventListener('workspace:navigate',state.close);}};
+            const state={host,content:host.querySelector('.hr-content'),busy:false,close:()=>{if(state.busy)return;host.remove();if(new URLSearchParams(location.search).has('record')){const params=new URLSearchParams(location.search);location.assign(NorthwestBusinessModules.indexUrl(params.get('module'),params.get('section')));return;}previous.forEach(([node,hidden])=>node.hidden=hidden);document.removeEventListener('workspace:navigate',state.close);}};
             host.querySelector('[data-close]').onclick=state.close;document.addEventListener('workspace:navigate',state.close);host.scrollIntoView();return state;
         },
         label(value) {

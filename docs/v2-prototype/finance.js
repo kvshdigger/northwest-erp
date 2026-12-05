@@ -6,6 +6,7 @@
             return typeof source === 'string' && source.trim() ? source : (defaults ?? '');
         },
         sections: {
+            'cashbook': {title:'Project Cashbook',singular:'Cashbook Entry',description:'Track project receipts, paid expenses and bank/cash balances.'},
             'quotations': {title:'Quotations',singular:'Quotation',description:'Prepare customer quotes and reuse their items in invoices or purchase orders.'},
             'purchase-orders': {title:'Purchase Orders',singular:'Purchase Order',description:'Manage supplier orders, draft purchases and confirmed commitments.'},
             'invoices': {title:'Customer Invoices',singular:'Customer Invoice',description:'Create invoices and track amounts billed to your customers.'},
@@ -90,7 +91,7 @@
             const host = document.createElement('section'); host.className = 'po-editor-page finance-editor finance-surface';
             host.innerHTML = '<div class="heading finance-editor-heading"><div><p class="finance-eyebrow">Finance / ' + esc(FinanceUI.sections[kind]?.title || 'Documents') + '</p><h2>New ' + esc(FinanceUI.sections[kind]?.singular || 'Document') + '</h2></div><button class="btn" data-close>Back to ' + esc(FinanceUI.sections[kind]?.title || 'Finance') + '</button></div><div class="hr-content"></div>';
             main.appendChild(host);
-            const state = {host, content:host.querySelector('.hr-content'), busy:false, close:() => { if (state.busy) return; host.remove(); document.removeEventListener('workspace:navigate',state.close); previous.forEach(([node, hidden]) => { node.hidden = hidden; }); }};
+            const state = {host, content:host.querySelector('.hr-content'), busy:false, close:() => { if (state.busy) return; host.remove(); if(new URLSearchParams(location.search).has('invoice')){location.assign('/admin/v2/invoices');return;} if(new URLSearchParams(location.search).has('record')){const params=new URLSearchParams(location.search);location.assign(NorthwestBusinessModules.indexUrl(params.get('module'),params.get('section')));return;} document.removeEventListener('workspace:navigate',state.close); previous.forEach(([node, hidden]) => { node.hidden = hidden; }); }};
             host.querySelector('[data-close]').onclick = state.close;
             document.addEventListener('workspace:navigate',state.close,{once:true});
             host.scrollIntoView(); return state;
@@ -134,6 +135,7 @@
                 } else {
                     fields += this.select('partner_id', kind === 'purchase-orders' ? 'Vendor / Subcontractor' : ['bills','vendor-payments'].includes(kind) ? 'Vendor / Payee' : 'Customer', look.partners, values.partner_id) + this.select('currency_id', 'Currency', look.currencies, values.currency_id) + this.input('date', kind === 'purchase-orders' ? 'Order date' : 'Document date', values.date, 'date', true) + this.input('reference', 'External reference', values.reference);
                     if (!['purchase-orders','quotations'].includes(kind)) fields += this.select('journal_id', 'Journal', look.journals, values.journal_id || (look.journals.length === 1 ? look.journals[0].id : ''));
+                    if(kind==='invoices')fields+=this.select('project_id','Project',look.projects||[],values.project_id,false);
                     if (['payments','vendor-payments'].includes(kind)) fields += this.input('amount', kind === 'vendor-payments' ? 'Amount paid' : 'Amount received', values.amount, 'number', true) + this.select('payment_method_line_id', 'Payment method', look.methods, values.payment_method_line_id);
                     else fields += this.input('due_date', kind === 'purchase-orders' ? 'Expected arrival' : kind==='quotations'?'Valid until':'Due date', values.due_date, 'date') + '<label class="field">Terms and Conditions<textarea class="input" name="terms" rows="3">' + esc(values.terms) + '</textarea></label>';
                 }
@@ -288,7 +290,7 @@
                 };
             } catch (error) { modal.content.innerHTML = '<p class="notice" role="alert">' + esc(error.message) + '</p>'; }
         }
-        async vendors(host) {
+        async vendors(host,initialVendor=null,createVendor=false) {
             try {
                 const data = await this.api.request('vendors');
                 host.innerHTML = '<div class="heading"><div><h2>Vendors &amp; Subcontractors</h2><p class="muted">Manage your vendor directory, share registration links and review submissions.</p></div>'+(data.can_create ? '<button class="btn primary" data-new>Register on Their Behalf</button>' : '')+'</div><div class="tablewrap finance-record-table" tabindex="0" role="region" aria-label="Vendor Directory"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr></thead><tbody>'+data.rows.map(v=>'<tr><td>'+esc(v.name)+'</td><td>'+esc(v.email)+'</td><td>'+esc(v.mobile||v.phone)+'</td><td><button class="btn" data-vendor="'+v.id+'">Open Profile</button></td></tr>').join('')+'</tbody></table></div>';
@@ -352,6 +354,8 @@
                 };
                 host.querySelector('[data-new]')?.addEventListener('click',()=>edit());
                 host.querySelectorAll('[data-vendor]').forEach(b=>b.onclick=()=>edit(data.rows.find(v=>v.id==b.dataset.vendor)));
+                if(initialVendor)host.querySelector('[data-vendor="'+initialVendor+'"]')?.click();
+                if(createVendor)host.querySelector('[data-new]')?.click();
             } catch(error) { host.innerHTML='<p class="notice" role="alert">'+esc(error.message)+'</p>'; }
         }
         async emailSettings(companyId, message = '') {
