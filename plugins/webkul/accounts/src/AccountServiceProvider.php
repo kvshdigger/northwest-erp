@@ -127,6 +127,7 @@ class AccountServiceProvider extends PackageServiceProvider
                 '2026_07_30_120001_create_partners_partner_company_properties_table',
                 '2026_08_03_130000_seed_accounts_sequences',
                 '2026_12_04_092129_add_deposit_percent_to_account_moves',
+                '2026_12_04_174221_add_project_to_v2_invoice_moves',
             ])
             ->runsMigrations()
             ->hasSettings([

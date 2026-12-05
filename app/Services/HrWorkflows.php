@@ -83,7 +83,7 @@ class HrWorkflows
             'attendance'    => [$field('project_id', 'Site / project', 'select'), $field('starts_at', 'Clock in', 'datetime-local'), $field('ends_at', 'Clock out', 'datetime-local'), $field('timezone', 'Time zone (IANA)'), $field('break_minutes', 'Unpaid break (minutes)', 'number'), $field('overtime_minutes', 'Requested overtime (minutes)', 'number'), $field('notes', 'Work performed / notes')],
             'documents'     => [$field('title', 'Document title'), $field('category', 'Category (contract, permit, visa, other)'), $field('expires_on', 'Expiry / review date', 'date'), $field('notes', 'Notes', 'text', false)],
             'checklists'    => [$field('title', 'Checklist title'), $field('process', 'Process: onboarding or offboarding'), $field('due_on', 'Due date', 'date'), $field('items', 'Checklist items', 'checklist')],
-            'expenses'      => [$field('title', 'Expense description'), $field('date', 'Expense date', 'date'), $field('amount', 'Amount in company currency', 'number'), $field('project_id', 'Project', 'select'), $field('notes', 'Business purpose')],
+            'expenses'      => [$field('title', 'Expense description'), $field('date', 'Expense date', 'date'), $field('amount', 'Amount in company currency', 'number'), $field('project_id', 'Project', 'select', false), $field('notes', 'Business purpose')],
             'payroll-rules' => [$field('title', 'Configuration / version name'), $field('jurisdiction', 'Payroll country profile'), $field('effective_from', 'Effective from', 'date'), $field('effective_to', 'Effective to', 'date'), $field('components', 'Earnings, deductions and employer contributions', 'components')],
             'compensation'  => app(AutomaticPayroll::class)->profileFields(),
             'payroll'       => [$field('rules_id', 'Approved payroll configuration', 'select'), $field('period_from', 'Period from', 'date'), $field('period_to', 'Period to', 'date'), $field('pay_date', 'Pay date', 'date'), $field('base_pay', 'Base pay in company currency', 'number'), $field('components', 'Verified manual component amounts', 'components', false), $field('statutory_verified', 'I verified the applicable statutory amounts for this employee and period', 'checkbox')],
@@ -192,7 +192,7 @@ class HrWorkflows
                 abort_unless($manager || ((int) $employee?->user_id === (int) $user->id), 403);
                 $data = $values;
                 $starts = $ends = null;
-                if (in_array($kind, ['attendance', 'expenses'], true)) {
+                if ($kind === 'attendance' || ($kind === 'expenses' && filled($values['project_id'] ?? null))) {
                     abort_unless(app(ProgressAccess::class)->projects($user)->where('company_id', $company->id)->where('is_active', true)->whereKey($values['project_id'])->exists(), 422, 'Choose an assigned project in this company.');
                 }
                 if ($kind === 'attendance') {

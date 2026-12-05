@@ -14,6 +14,10 @@ use Webkul\Accounting\Filament\Clusters\Customers\Resources\InvoiceResource;
 
 class V2InvoiceResource extends InvoiceResource
 {
+    public const AREA = 'finance';
+
+    public const KIND = 'invoices';
+
     protected static ?string $slug = 'v2/invoices';
 
     protected static ?string $cluster = null;

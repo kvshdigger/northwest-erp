@@ -56,7 +56,8 @@ class NativeFinanceRequest extends FormRequest
             } else {
                 $fields .= ',due_date,terms,lines';
                 if ($kind === 'invoices') {
-                    $fields .= ',deposit_percent';
+                    $fields .= ',deposit_percent,project_id';
+                    $rules['values.project_id'] = ['nullable', 'integer', 'min:1'];
                     $rules['values.deposit_percent'] = ['nullable', 'numeric', 'gt:0', 'max:100', 'decimal:0,2'];
                 }
                 if ($kind === 'purchase-orders') {

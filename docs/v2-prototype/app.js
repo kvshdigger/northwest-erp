@@ -73,6 +73,7 @@
     }
     function navigate(page) {
         document.dispatchEvent(new Event('workspace:navigate'));
+        if(api)business.renderSidebar(page);
         document.querySelectorAll('.page').forEach(node => node.classList.toggle('hidden', node.id !== page));
         document.querySelectorAll('.nav, [data-tab-page]').forEach(node => {
             const selected = (node.dataset.page || node.dataset.tabPage) === page;
@@ -547,6 +548,18 @@
             await business.open('finance');
             navigate('finance');
             await business.finance.open('invoices', invoice === 'new' ? null : Number(invoice), async () => {}, true);
+        }
+        const requestedRecord=requested.get('record');
+        if(requestedRecord && ['finance','people'].includes(initialModule)) {
+            await business.open(initialModule);navigate(initialModule);
+            const kind=requested.get('section'),id=requestedRecord==='new'?null:Number(requestedRecord);
+            const back=()=>location.assign(NorthwestBusinessModules.indexUrl(initialModule,kind)||'/admin/v2/project-progress?module='+initialModule);
+            if(initialModule==='finance') {
+                if(kind==='vendors'){await business.finance.vendors(document.querySelector('#financeWorkspace .module-records'),id,requestedRecord==='new');}
+                else if(kind==='work-orders'){const form=await api.request('work-orders/form');if(id)await business.workOrders.view(id,form,back);else business.workOrders.edit(form,null,null,back);}
+                else await business.finance.open(kind,id,back,!id||requested.get('edit')==='1');
+            } else if(['employees','departments','leave'].includes(kind))await business.hr.open(kind,id,requested.get('edit')==='1');
+            else {if(id)business.operations.view(await api.request('hr-workflows/'+kind+'/'+id),back);else business.operations.create(kind,await api.request('hr-workflows/'+kind+'/form'),back);}
         }
         applyCapabilities();
         el('refreshWorkspace').onclick = () => loadWorkspace();
