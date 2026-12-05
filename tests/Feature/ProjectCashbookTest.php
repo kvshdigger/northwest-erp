@@ -11,6 +11,7 @@ use App\Filament\Resources\V2ExpensesResource;
 use App\Filament\Resources\V2ItemsResource;
 use App\Filament\Resources\V2PurchaseOrdersResource;
 use App\Filament\Resources\V2WorkOrdersResource;
+use App\Filament\Widgets\CashbookBalances;
 use App\Models\CashbookClassification;
 use App\Models\CashbookMovement;
 use App\Models\HrRecord;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Livewire\Finder\Finder as ComponentRegistry;
 use Spatie\Permission\Models\Permission;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Webkul\Account\Models\Account;
@@ -117,4 +119,11 @@ it('persists invoice projects and derives receipt allocation without counting un
     expect($this->cashbook->projectLabel($line))->toBe($project->name);
     $invoice->v2_project_id = null;
     expect($this->cashbook->projectLabel($line))->toBe('Unallocated');
+});
+
+it('registers cashbook balance widgets for subsequent Livewire requests', function () {
+    expect(ProjectCashbookResource::getWidgets())->toContain(CashbookBalances::class);
+    $alias = app(ComponentRegistry::class)->normalizeName(CashbookBalances::class);
+    expect(app(ComponentRegistry::class)->resolveClassComponentClassName($alias))->toBe(CashbookBalances::class);
+    Livewire::test(CashbookBalances::class)->call('$refresh')->assertOk();
 });

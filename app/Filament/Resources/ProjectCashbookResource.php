@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Exports\CashbookExporter;
 use App\Filament\Resources\ProjectCashbookResource\Pages\ListCashbookEntries;
+use App\Filament\Widgets\CashbookBalances;
 use App\Models\CashbookMovement;
 use App\Services\NativeHr;
 use App\Services\ProjectCashbook;
@@ -63,6 +64,11 @@ class ProjectCashbookResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return app(ProjectCashbook::class)->query(auth()->user());
+    }
+
+    public static function getWidgets(): array
+    {
+        return [CashbookBalances::class];
     }
 
     public static function getPages(): array
